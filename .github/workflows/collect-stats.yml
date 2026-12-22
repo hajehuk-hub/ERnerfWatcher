@@ -2,7 +2,7 @@ name: 랭크 통계 수집
 
 on:
   schedule:
-    - cron: '41 */6 * * *'        # 6시간마다 (UTC 기준). 한 번에 API 1,200~1,600번, 25~30분쯤 걸려요
+    - cron: '41 * * * *'          # 1시간마다 (매시 41분). 한 번 도는 데 25~30분, API 1,200~1,600번
   workflow_dispatch:              # Actions 탭에서 직접 실행
     inputs:
       games:
@@ -24,13 +24,24 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     permissions:
-      contents: write
+      contents: write             # data-store 브랜치에 집계를 덮어쓰려고 필요해요
     steps:
       - uses: actions/checkout@v4
 
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+
+      # 누적 집계는 data-store 브랜치에 커밋 1개로만 보관해요 (main에는 봇 커밋이 안 쌓여요).
+      # 브랜치가 아직 없으면 main에 있는 예전 store/state.json을 그대로 이어서 써요.
+      - name: 지난 집계 가져오기
+        run: |
+          mkdir -p store site/data
+          if git fetch --depth=1 origin data-store 2>/dev/null; then
+            git checkout FETCH_HEAD -- store site/data && echo "data-store 브랜치에서 가져왔어요"
+          else
+            echo "data-store 브랜치가 아직 없어요. 처음부터 또는 main의 기록에서 이어서 모아요"
+          fi
 
       - name: 랭크 경기 모으기 (API 키는 저장소 Secret에서만 읽어요)
         if: github.event_name != 'push'
@@ -39,18 +50,37 @@ jobs:
           GAMES_PER_RUN: ${{ inputs.games }}
         run: node scripts/collect-stats.mjs
 
-      - name: 바뀐 데이터 저장
+      - name: 집계 저장 (data-store 브랜치에 덮어쓰기)
+        if: github.event_name != 'push'
         run: |
-          mkdir -p site/data store
-          git add -A site/data store
-          if git diff --cached --quiet; then
-            echo "바뀐 데이터 없음"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898499+github-actions[bot]@users.noreply.github.com"
+          export GIT_INDEX_FILE="$(mktemp -u)"
+          git add -f store/state.json site/data/stats.json
+          tree=$(git write-tree)
+          commit=$(git commit-tree "$tree" -m "집계 $(date -u +%Y-%m-%dT%H:%MZ)")
+          git push -f origin "$commit:refs/heads/data-store"
+
+      # GitHub는 main에 60일 동안 변화가 없으면 예약 실행을 멈춰요.
+      # 그래서 main의 마지막 커밋이 7일보다 오래됐으면 STATUS.md(수집 현황)만 고쳐서 커밋해요.
+      - name: 수집 현황 기록 (main에 일주일에 한 번)
+        if: github.event_name != 'push'
+        run: |
+          last=$(git log -1 --format=%ct)
+          if [ $(( $(date +%s) - last )) -lt 604800 ]; then
+            echo "main의 마지막 커밋이 7일 안이라 건너뛰어요"
+            exit 0
+          fi
+          node scripts/write-status.mjs
+          git config user.name "github-actions[bot]"
+          git config user.email "41898499+github-actions[bot]@users.noreply.github.com"
+          git reset -q
+          git add STATUS.md
+          git commit -q -m "수집 현황 업데이트" || exit 0
+          if git pull -q --rebase --autostash origin main && git push -q origin HEAD:main; then
+            echo "STATUS.md를 main에 올렸어요"
           else
-            git config user.name "github-actions[bot]"
-            git config user.email "41898499+github-actions[bot]@users.noreply.github.com"
-            git commit -m "랭크 통계 업데이트"
-            git pull --rebase
-            git push
+            echo "main에 올리지 못했어요. 다음 실행에서 다시 해요"
           fi
 
       - name: Pages 설정 확인
