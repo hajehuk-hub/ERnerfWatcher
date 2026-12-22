@@ -19,10 +19,10 @@ if(!s || !Array.isArray(s.patches)){
 } else {
   lines.push(`- 마지막 수집: ${kst(s.checkedAt)} (한국 시간)`);
   if(s.season) lines.push(`- 시즌: ${s.season.name || s.season.id}`);
-  lines.push('', '| 패치 | 경기 | 무작위 표본 | 랭커 표본 | 기간 |', '|---|---:|---:|---:|---|');
+  lines.push('', '| 패치 | 경기 | 전체 수집 | 예전 표본 | 기간 |', '|---|---:|---:|---:|---|');
   for(const p of s.patches){
     const src = p.sources || {};
-    lines.push(`| ${p.key} | ${num(p.games)} | ${num(src.random)} | ${num(src.seed)} | ${kst(p.from)} ~ ${kst(p.to)} |`);
+    lines.push(`| ${p.key} | ${num(p.games)} | ${num(src.all)} | ${num((src.random || 0) + (src.seed || 0))} | ${kst(p.from)} ~ ${kst(p.to)} |`);
   }
 }
 lines.push('', '이 파일은 Actions가 일주일에 한 번쯤 자동으로 고쳐요. 저장소가 쉬고 있다고 보고 GitHub가 예약 실행을 멈추는 걸 막으려는 용도예요.');
