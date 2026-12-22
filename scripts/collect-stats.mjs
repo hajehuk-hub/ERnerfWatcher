@@ -131,12 +131,26 @@ async function writeAtomic(file, text){
   await rename(file + '.tmp', file);
 }
 
-// patch key "10.1" = versionSeason.versionMajor (hotfixes = versionMinor are kept inside the same patch)
+// patch key "22.3" = season.versionMajor (hotfixes = versionMinor are kept inside the same patch).
+// Games may come without versionSeason; then the number in the season name (e.g. "Season22" -> 22) is used.
+let SEASON_LABEL = null;
 function patchKey(g){
   const major = pick(g, 'versionMajor');
   if(major === undefined) return null;
   const season = pick(g, 'versionSeason');
-  return `${season !== undefined ? season : 's' + pick(g, 'seasonId')}.${major}`;
+  return `${season !== undefined ? season : (SEASON_LABEL || 's' + pick(g, 'seasonId'))}.${major}`;
+}
+// merge patch b into a (used when a patch key is renamed)
+function mergePatch(a, b){
+  for(const f of ['agg', 'tierSource', 'sources']) a[f] = a[f] || {};
+  for(const [k, v] of Object.entries(b.agg || {})){ const t = a.agg[k] || (a.agg[k] = [0, 0, 0, 0, 0, 0, 0]); v.forEach((x, i) => t[i] += x); }
+  a.games += b.games || 0; a.players += b.players || 0;
+  for(const f of ['tierSource', 'sources']) for(const [k, v] of Object.entries(b[f] || {})) a[f][k] = (a[f][k] || 0) + v;
+  if(b.from && (!a.from || b.from < a.from)) a.from = b.from;
+  if(b.to && (!a.to || b.to > a.to)) a.to = b.to;
+  a.minors = [...new Set([...(a.minors || []), ...(b.minors || [])])].sort((x, y) => x - y);
+  a.seen = encodeIds(new Set([...decodeIds(a.seen), ...decodeIds(b.seen)]));
+  return a;
 }
 const patchNums = k => String(k).split('.').map(x => Number(String(x).replace(/\D/g, '')) || 0);
 function comparePatch(a, b){ // newest first
@@ -234,6 +248,19 @@ async function main(){
   state.meta.seasonId = seasonId;
   if(seasonName) state.meta.seasonName = seasonName;
   log(`  시즌: ${seasonId}${seasonName ? ' (' + seasonName + ')' : ''}`);
+  const sn = /(\d+)/.exec(String(state.meta.seasonName || ''));
+  SEASON_LABEL = sn ? sn[1] : null;
+  // earlier runs keyed patches as "s43.3" when games had no versionSeason: rename them to "22.3"
+  if(SEASON_LABEL){
+    for(const k of Object.keys(state.patches)){
+      if(!k.startsWith(`s${seasonId}.`)) continue;
+      const nk = `${SEASON_LABEL}.${k.slice(String(seasonId).length + 2)}`;
+      const P = state.patches[k];
+      for(const f of ['tierSource', 'sources']) P[f] = P[f] || {};
+      state.patches[nk] = state.patches[nk] ? mergePatch(state.patches[nk], P) : P;
+      delete state.patches[k];
+    }
+  }
 
   // 2. Korean character names (the language file itself needs no key; only re-read when its address changes)
   try{
@@ -286,6 +313,13 @@ async function main(){
   const isSeen = (pk, id) => !!(seen[pk] && seen[pk].has(id));
   const seenAny = id => Object.values(seen).some(set => set.has(id));
   const rankedSquad = g => g && Number(g.matchingMode) === 3 && Number(g.matchingTeamMode) === 3 && Number(g.seasonId) === seasonId;
+  // rows from /v1/games/{id}: same check, but a missing seasonId is accepted
+  const rankedRow = g => g && Number(g.matchingMode) === 3 && Number(g.matchingTeamMode) === 3 && (g.seasonId === undefined || g.seasonId === null || Number(g.seasonId) === seasonId);
+  // what kind of games the filters threw away (mode/team/season only), for the log
+  const kindOf = g => g ? `모드${g.matchingMode}·팀${g.matchingTeamMode}·시즌${g.seasonId}` : '빈 응답';
+  const tally = (m, k) => m.set(k, (m.get(k) || 0) + 1);
+  const topOf = m => [...m.entries()].sort((a, b) => b[1] - a[1]).slice(0, 6).map(([k, v]) => `${k}=${v}`).join(', ');
+  const randomKinds = new Map(), seedKinds = new Map();
 
   // 4. recent games of each seed -> candidate ranked squad games, plus (game id, start time) pairs for the id clock
   const cands = new Map(), clockPts = [];
@@ -444,10 +478,10 @@ async function main(){
           miss++; continue; // 없는 번호, 아직 진행 중인 경기 등
         }
         if(!rows.length){ miss++; continue; }
-        if(!rankedSquad(rows[0])){ hitOther++; continue; }
+        if(!rankedRow(rows[0])){ hitOther++; tally(randomKinds, kindOf(rows[0])); continue; }
         const pk = patchKey(rows[0]);
-        if(!pk || !patchOk(pk) || isSeen(pk, id)){ hitOther++; continue; }
-        rows = rows.filter(rankedSquad);
+        if(!pk || !patchOk(pk) || isSeen(pk, id)){ hitOther++; tally(randomKinds, `랭크·패치 ${pk}`); continue; }
+        rows = rows.filter(rankedRow);
         let lob = null;
         if(rows.every(u => posNum(u.mmrBefore) === null && posNum(u.mmrAvg) === null)){
           try{ lob = await lobbyMmr(rows); lookups++; }
@@ -456,6 +490,7 @@ async function main(){
         if(!addGame(pk, id, rows, lob, 'lobby', 'random')) miss++;
       }
       log(`  무작위 표본: 게임 번호 ${probes}개 확인 → 랭크 스쿼드 ${added.random}판 추가 · 다른 모드/지난 패치 ${hitOther} · 없는 번호 ${miss}${lookups ? ` · 티어 확인용 조회 ${lookups}판` : ''}`);
+      log(`  (확인용) 무작위 번호 범위 ${lo}~${hi} (약 ${Math.round((hi - lo) / cfg.randomWindowHours)}개/시간) · 걸러진 경기 종류: ${topOf(randomKinds) || '없음'}`);
     }
   }
 
@@ -474,7 +509,9 @@ async function main(){
     let rows;
     try{
       const r = await api(`/v1/games/${c.id}`);
-      rows = (r.userGames || []).filter(rankedSquad);
+      const all = r.userGames || [];
+      rows = all.filter(rankedRow);
+      if(!rows.length) tally(seedKinds, kindOf(all[0]));
     }catch(e){
       if(e.fatal){ stopReason = e.message; break; }
       gameFail++; continue;
@@ -482,6 +519,7 @@ async function main(){
     if(!rows.length || !addGame(c.pk, c.id, rows, c.seedMmr, 'seed', 'seed')) gameFail++;
   }
   log(`  랭커 표본: 새 경기 ${added.seed}판 추가${gameFail ? ` · ${gameFail}판 실패` : ''} · 이번에 센 기록 ${rowsAdded}개`);
+  if(seedKinds.size) log(`  (확인용) 랭커 경기인데 걸러진 경기 종류: ${topOf(seedKinds)}`);
 
   const gamesAdded = added.random + added.seed;
   // stopped by a key/limit error: keep what was counted so far, fail only if nothing was counted
