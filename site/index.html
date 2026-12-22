@@ -197,7 +197,7 @@ footer b{color:var(--ink)}
         <summary>점수는 이렇게 계산해요</summary>
         <ol>
           <li><b>픽률</b> = 그 실험체가 나온 기록 수 ÷ 전체 참가 기록 수. 평균 픽률(100% ÷ 실험체 수)보다 몇 배인지를 봐요.</li>
-          <li><b>RP</b> = 평균 RP 획득량(또는 RP를 얻은 판 비율). 이번 패치 전체 평균과의 차이를 봐요.</li>
+          <li><b>RP</b> = 평균 RP 획득량(또는 RP를 얻은 판 비율). <b>같은 티어 평균</b>과의 차이를 봐요. 낮은 티어일수록 판당 RP를 훨씬 많이 얻기 때문에, 그냥 섞으면 낮은 티어에서 인기 있는 실험체가 강해 보여요. 표에 나오는 RP와 1위 비율도 티어 차이를 보정한 값이에요.</li>
           <li><b>픽률은 RP와 같은 방향일 때만 크게 반영해요.</b> 많이 고르지만 RP가 낮으면 '인기 캐릭터'일 뿐이라 높은 픽률을 너프 이유로 보지 않아요. 적게 고르지만 RP가 높으면 낮은 픽률을 30%만 반영해서 점수를 조금 낮춰요. RP가 평균이면 픽률을 절반만 반영해요.</li>
           <li>각 항목이 이번 패치 실험체들 사이에서 몇 단계(σ) 위인지로 바꿔요. 이때 판수가 적어서 우연히 생길 수 있는 차이(표본 오차)만큼은 빼고 평균 쪽으로 당겨요. 그래서 판수가 적은 실험체는 점수가 50점 근처에 머물러요. 한 항목은 ±3σ까지만 반영해요.</li>
           <li><b>추세</b> = 직전 패치보다 픽률과 RP가 오른 정도. 두 패치 모두 기록이 충분한 티어만, 티어 비율을 이번 패치에 맞춰서 비교해요. 비교할 기록이 없는 실험체는 추세를 빼고 나머지 항목으로만 점수를 매겨요.</li>
@@ -295,8 +295,26 @@ function unitName(ch, w){
 }
 
 // sum rows of one patch for the chosen tiers and unit (tierWeight: optional multiplier per tier)
+// Low tiers earn far more RP per game than high tiers, so every record is first compared with its own tier's average.
+// Otherwise a character that is mostly picked in low tiers looks strong only because of who plays it.
 function aggregate(patch, tiers, unit, tierWeight){
-  const m = new Map();
+  const m = new Map(), T = new Map();
+  for(const r of patch.rows){
+    if(!tiers.has(r[0])) continue;
+    const f = tierWeight ? tierWeight.get(r[0]) || 0 : 1;
+    let t = T.get(r[0]);
+    if(!t){ t = { n: 0, rp: 0, rp2: 0, win: 0, plus: 0 }; T.set(r[0], t); }
+    t.n += r[3] * f; t.rp += r[4] * f; t.rp2 += r[5] * f; t.win += r[6] * f; t.plus += r[9] * f;
+  }
+  const all = { n: 0, rp: 0, win: 0, plus: 0 };
+  for(const t of T.values()){ all.n += t.n; all.rp += t.rp; all.win += t.win; all.plus += t.plus; }
+  const N = all.n, mu = N ? all.rp / N : 0, winRate = N ? all.win / N : 0, plusRate = N ? all.plus / N : 0;
+  let within = 0;   // RP spread inside the tiers (the gap between tiers is not luck, so it stays out of the noise)
+  for(const t of T.values()){
+    const n = Math.max(t.n, 1e-9);
+    within += t.rp2 - t.rp * t.rp / n;
+    t.offRP = t.rp / n - mu; t.offWin = t.win / n - winRate; t.offPlus = t.plus / n - plusRate;
+  }
   for(const r of patch.rows){
     const [tier, ch, w0, ...vals] = r;
     const w = unit === 'weapon' && mergesWeapons(ch) ? 'all' : w0;
@@ -306,12 +324,11 @@ function aggregate(patch, tiers, unit, tierWeight){
     const key = unit === 'weapon' ? `${ch}|${w}` : String(ch);
     let a = m.get(key);
     if(!a){ a = { key, ch, w: unit === 'weapon' ? w : undefined, n: 0, rp: 0, rp2: 0, win: 0, top3: 0, rankSum: 0, plus: 0 }; m.set(key, a); }
-    a.n += n; a.rp += rp; a.rp2 += rp2; a.win += win; a.top3 += top3; a.rankSum += rankSum; a.plus += plus;
+    const t = T.get(tier);
+    a.n += n; a.rp += rp - n * t.offRP; a.rp2 += rp2; a.win += win - n * t.offWin; a.top3 += top3; a.rankSum += rankSum; a.plus += plus - n * t.offPlus;
   }
   const units = [...m.values()];
-  const N = units.reduce((s, u) => s + u.n, 0);
-  const tot = units.reduce((t, u) => (t.rp += u.rp, t.rp2 += u.rp2, t.win += u.win, t.plus += u.plus, t), { rp: 0, rp2: 0, win: 0, plus: 0 });
-  return { units, N, rp2: tot.rp2, mu: N ? tot.rp / N : 0, winRate: N ? tot.win / N : 0, plusRate: N ? tot.plus / N : 0 };
+  return { units, N, rpVar: N ? within / N : 0, mu, winRate, plusRate };
 }
 
 // per-unit measures, each relative to its own patch's average.
@@ -319,7 +336,7 @@ function aggregate(patch, tiers, unit, tierWeight){
 function measures(agg){
   const out = new Map();
   const U = agg.units.length || 1;
-  const rpVar = agg.N ? Math.max(1, agg.rp2 / agg.N - agg.mu * agg.mu) : 1;
+  const rpVar = Math.max(1, agg.rpVar);
   for(const u of agg.units){
     const pick = agg.N ? u.n / agg.N : 0, n = Math.max(u.n, 1e-9);
     const avgRP = u.rp / n, plusRate = u.plus / n, winRate = u.win / n;
@@ -574,7 +591,7 @@ function showTip(u, cx, cy, width){
   const kv = el('div', { class: 'kv' });
   const add = (k, v) => kv.append(el('span', {}, k), el('b', {}, v));
   add('픽률', pct(u.pick, 2));
-  add('평균 RP', signed(u.avgRP));
+  add('평균 RP (티어 보정)', signed(u.avgRP));
   add('RP 획득률', pct(u.plusRate));
   add('1위 비율', pct(u.winRate));
   add('판수', u.n.toLocaleString('ko-KR'));
