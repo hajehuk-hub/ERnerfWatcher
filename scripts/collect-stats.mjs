@@ -174,18 +174,18 @@ function decodeIds(s){
   return set;
 }
 
-// game id <-> start time, fitted on the seed players' recent games.
-// Returns null unless ids clearly grow with time (then random ids can't be mapped to recent games).
+// game id <-> start time, fitted on the seed players' recent RANKED games only
+// (other modes use other id ranges on this API). ok=false unless ids clearly grow with time.
 function idClock(points){
   const p = points.filter(x => x.t > 0 && Number.isSafeInteger(x.id)).sort((a, b) => a.t - b.t || a.id - b.id);
-  if(p.length < 20) return null;
   let up = 0;
   for(let i = 1; i < p.length; i++) if(p[i].id >= p[i - 1].id) up++;
-  if(up / (p.length - 1) < 0.9) return null;
+  const info = { ok: false, n: p.length, upRatio: p.length > 1 ? up / (p.length - 1) : 0 };
+  if(p.length < 20 || info.upRatio < 0.9) return info;
   const a = p[Math.floor(p.length * 0.05)], b = p[Math.floor(p.length * 0.95)];
   const rate = (b.id - a.id) / (b.t - a.t); // ids per ms
-  if(!(rate > 0) || !Number.isFinite(rate)) return null;
-  return { rate, maxId: Math.max(...p.map(x => x.id)), idAt: t => Math.round(b.id + (t - b.t) * rate) };
+  if(!(rate > 0) || !Number.isFinite(rate)) return info;
+  return { ...info, ok: true, rate, maxId: Math.max(...p.map(x => x.id)), idAt: t => Math.round(b.id + (t - b.t) * rate) };
 }
 
 function loadConfig(raw){
@@ -364,8 +364,8 @@ async function main(){
         }
         for(const g of r.userGames || []){
           const id = Number(g.gameId), t = Date.parse(g.startDtm) || 0;
-          if(Number.isSafeInteger(id) && t) clockPts.push({ id, t }); // every mode counts for the clock
           if(!rankedSquad(g)) continue; // 랭크 스쿼드만
+          if(Number.isSafeInteger(id) && t) clockPts.push({ id, t }); // ranked games only: other modes use other id ranges
           const pk = patchKey(g);
           if(!pk || !Number.isSafeInteger(id) || cands.has(id) || isSeen(pk, id)) continue;
           cands.set(id, { id, pk, t, seedMmr: s.mmr });
@@ -466,7 +466,8 @@ async function main(){
   const clock = idClock(clockPts);
   let probes = 0, hitOther = 0, miss = 0, lookups = 0;
   if(!stopReason && cfg.randomProbesPerRun > 0){
-    if(!clock) log('  무작위 표본: 게임 번호가 시간 순서로 늘어나는지 확인하지 못해서 이번엔 건너뛰어요');
+    log(`  (확인용) 번호-시간 맞춤: 랭크 경기 ${clock.n}개 · 시간 순서대로 번호가 커진 비율 ${Math.round(clock.upRatio * 100)}%`);
+    if(!clock.ok) log('  무작위 표본: 게임 번호가 시간 순서로 늘어나는지 확인하지 못해서 이번엔 건너뛰어요');
     else {
       const hi = clock.maxId;
       const lo = Math.max(1, Math.min(hi - 1, clock.idAt(Date.now() - cfg.randomWindowHours * 3600e3)));
