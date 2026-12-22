@@ -451,7 +451,11 @@ async function main(){
             ['teamKill', 'playerKill', 'playerDeaths', 'playerAssistant'].map(f => pick(u, f) === undefined ? null : Number(u[f])), // TK, K, D, A
             Number(pick(u, 'versionMinor')) || 0,
             // 같은 실험체가 여러 팀에 있어도 우승 팀을 찾을 수 있게 팀원 실험체를 같이 적어요
-            rows.filter(m => m !== u && Number(m.teamNumber) > 0 && Number(m.teamNumber) === Number(u.teamNumber)).map(m => Number(m.characterNum)).filter(n => n > 0).slice(0, 3),
+            rows.filter(m => m !== u && Number(m.teamNumber) > 0 && Number(m.teamNumber) === Number(u.teamNumber)).filter(m => Number(m.characterNum) > 0).slice(0, 3).map(m => {
+              // [실험체, 무기, K, D, A, 장비]. 랭커 팀원은 자기 기록에 장비가 있으니 여기서는 빼요
+              const ranker = topCut !== null && (posNum(m.mmrBefore) || 0) >= topCut;
+              return [Number(m.characterNum), Number(m.bestWeapon) || 0, ...['playerKill', 'playerDeaths', 'playerAssistant'].map(f => pick(m, f) === undefined ? null : Number(m[f])), ...(ranker ? [] : [gearOf(m)])];
+            }),
             rows.filter(m => Number(m.characterNum) === ch).length, // 이 경기에서 같은 실험체를 고른 사람 수
             gearOf(u)]; // 마지막에 입고 있던 장비
           if(cfg.replayNicknames && pick(u, 'nickname')) e.push(String(pick(u, 'nickname')).slice(0, 30));
@@ -630,7 +634,8 @@ async function main(){
 
   const usedItems = wins => {
     const o = {}, known = state.meta.items || {};
-    for(const v of Object.values(wins || {})) for(const e of v) for(const c of Array.isArray(e[6]) ? e[6] : []) if(known[c]) o[c] = known[c];
+    const add = l => { for(const c of Array.isArray(l) ? l : []) if(known[c]) o[c] = known[c]; };
+    for(const v of Object.values(wins || {})) for(const e of v){ add(e[6]); for(const m of e[4] || []) if(Array.isArray(m)) add(m[5]); }
     return o;
   };
   const prev = await readJson(OUT, null);
