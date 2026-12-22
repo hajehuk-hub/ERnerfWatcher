@@ -196,9 +196,9 @@ footer{text-align:center;color:var(--muted);font-size:12px;padding:0 20px 30px}
         </ol>
         <p><b>한계</b></p>
         <ul>
-          <li>표본은 두 가지예요. <b>무작위 표본</b>은 최근 경기 번호를 무작위로 골라 그중 랭크 스쿼드 경기를 센 것이라 모든 티어가 고르게 섞여요. <b>랭커 표본</b>은 상위 랭커가 참가한 경기를 더 모은 것이라 미스릴 이상이 많아요.</li>
-          <li>그래서 여러 티어를 한꺼번에 고르면 미스릴 이상 쪽으로 기울어요. '다이아몬드 이상'처럼 범위를 좁히거나 티어를 하나씩 보면 더 정확해요.</li>
-          <li>티어는 경기 전 RP → 팀 평균 RP → (랭커 표본) 그 랭커의 RP / (무작위 표본) 참가자 한 명의 현재 RP 순서로, 있는 값으로 나눠요. 그래서 경계 근처는 옆 티어로 들어갈 수 있어요.</li>
+          <li>게임 번호를 순서대로 전부 확인해서 <b>랭크 스쿼드 경기를 모두</b> 세요. 아직 안 끝났을 수 있는 최근 40분 안의 경기는 다음 수집에서 세요.</li>
+          <li>2026년 12월 22일까지 모은 기록에는 상위 랭커 경기를 더 많이 모으던 예전 방식이 섞여 있어요. 그때의 패치는 전체 티어로 보면 미스릴 이상 쪽으로 기울어요.</li>
+          <li>티어는 경기 전 RP → 팀 평균 RP → 참가자 한 명의 현재 RP 순서로, 있는 값으로 나눠요. 그래서 경계 근처는 옆 티어로 들어갈 수 있어요.</li>
           <li>팀 게임이라 한 실험체의 성적에 팀원 영향이 섞여 있어요.</li>
           <li>핫픽스(예: 13.3.1)는 같은 패치로 합쳐서 세요. 핫픽스로 바뀐 실험체는 이전 기록이 섞여 있어요.</li>
           <li>실제 밸런스 조정에는 대회 성적, 낮은 티어 통계, 체감, 신규 실험체 같은 다른 이유도 들어가요. 이 점수는 참고용이에요.</li>
@@ -421,7 +421,7 @@ function renderTiles(){
   const tile = (label, value, sub) => el('div', { class: 'tile' }, el('div', { class: 'label' }, label), el('div', { class: 'value' }, value), sub ? el('div', { class: 'sub' }, sub) : null);
   const minors = P.minors && P.minors.length ? ` · 핫픽스 ${P.minors.map(m => P.key + '.' + m).join(', ')}` : '';
   t.append(
-    tile('표본 경기', P.games.toLocaleString('ko-KR') + '판', `무작위 ${((P.sources || {}).random || 0).toLocaleString('ko-KR')} · 랭커 ${((P.sources || {}).seed || 0).toLocaleString('ko-KR')} · ${day(P.from)} ~ ${day(P.to)}${minors}`),
+    tile('표본 경기', P.games.toLocaleString('ko-KR') + '판', `${(() => { const o = (P.sources || {}), old = (o.random || 0) + (o.seed || 0); return old ? `전체 수집 ${(o.all || 0).toLocaleString('ko-KR')} · 예전 표본 ${old.toLocaleString('ko-KR')} · ` : ''; })()}${day(P.from)} ~ ${day(P.to)}${minors}`),
     tile('참가 기록 (선택한 티어)', aP.N.toLocaleString('ko-KR') + '개', `판정한 ${RESULT.unit === 'weapon' ? '조합' : '실험체'} ${elig.length}개${(() => { const r = RESULT.all.filter(u => u.verdict === 'rare' || u.verdict === 'none').length; return r ? ` · 거의 안 고름 ${r}개` : ''; })()}`),
     tile('평균 RP 획득량', signed(aP.mu), `RP 획득률 ${pct(aP.plusRate)}`),
     tile('비교 패치 (추세)', B ? B.key : '없음',
