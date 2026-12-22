@@ -321,6 +321,28 @@ async function main(){
     log(`  캐릭터 이름은 이번엔 건너뛰어요 (${e.message})`);
   }
 
+  // 2a. official patch notes: titles and links only, from the game's own website (no key is sent there).
+  // Asked at most once an hour. If the website changes or is down, the links we already know stay.
+  if(Date.now() - (state.meta.notesAt || 0) > 55 * 60000){
+    state.meta.notesAt = Date.now();
+    try{
+      const res = await fetch(process.env.ER_NEWS_URL || 'https://playeternalreturn.com/api/v1/posts/news?category=patchnote&page=1&hl=ko-KR',
+        { headers: { accept: 'application/json', 'user-agent': 'ERnerfWatcher (fan site, hourly)' }, signal: AbortSignal.timeout(10000) });
+      if(!res.ok) throw new Error(`HTTP ${res.status}`);
+      const found = [];
+      for(const a of (await res.json()).articles || []){
+        const t = a && a.i18ns && a.i18ns.ko_KR, title = String((t && t.title) || '').replace(/\s+/g, ' ').trim().slice(0, 80), id = Number(a && a.id);
+        if(!Number.isSafeInteger(id) || id <= 0 || a.is_hidden || (t && t.is_hidden)) continue;
+        const m = /(?<![\d.])(\d{1,2}\.\d{1,2})([a-z]?)\s*(패치\s*노트|핫\s*픽스)(?:\s*Part\.?\s*(\d))?/i.exec(title);
+        if(m) found.push({ id, patch: m[1], name: `${m[1]}${m[2]} ${/핫/.test(m[3]) ? '핫픽스' : '패치노트'}${m[4] ? ` Part ${m[4]}` : ''}` });
+      }
+      if(!found.length) throw new Error('목록에서 패치노트를 찾지 못했어요');
+      const ids = new Set(found.map(n => n.id));
+      state.meta.notes = [...found, ...(state.meta.notes || []).filter(n => !ids.has(n.id))].sort((a, b) => a.id - b.id).slice(-40);
+      log(`  공식 패치노트: ${found.length}개 확인 (최신 ${state.meta.notes.at(-1).name})`);
+    }catch(e){ log(`  공식 패치노트 링크는 이번엔 건너뛰어요 (${e.message})`); }
+  }
+
   // 2b. full roster, so characters nobody picked this patch still show up on the page ("기록 없음")
   let roster = Array.isArray(state.meta.roster) ? state.meta.roster : null;
   try{
@@ -639,7 +661,7 @@ async function main(){
     return o;
   };
   const prev = await readJson(OUT, null);
-  const content = { season: { id: seasonId, name: seasonShown, apiName: state.meta.seasonName || null }, tiers: tierNames, tierMins: [...cfg.tiers.map(t => t.min), null], roster: roster || null, characters, weapons: WEAPONS, patches,
+  const content = { season: { id: seasonId, name: seasonShown, apiName: state.meta.seasonName || null }, tiers: tierNames, tierMins: [...cfg.tiers.map(t => t.min), null], roster: roster || null, characters, weapons: WEAPONS, patches, notes: state.meta.notes || [],
     replays: cfg.replaysPerPick && newest ? { patch: newest, fields: ['gameId', 'startSec', 'tk_k_d_a', 'hotfix', 'teammates', 'sameCharacter', 'equipment', 'nickname'], wins: state.patches[newest].wins || {}, items: usedItems(state.patches[newest].wins) } : null };
   const contentHash = sha(JSON.stringify(content));
   const changed = !prev || prev.contentHash !== contentHash;
