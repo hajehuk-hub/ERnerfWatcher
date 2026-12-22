@@ -144,6 +144,15 @@ function mergePatch(a, b){
   for(const [k, v] of Object.entries(b.agg || {})){ const t = a.agg[k] || (a.agg[k] = [0, 0, 0, 0, 0, 0, 0]); v.forEach((x, i) => t[i] += x); }
   a.games += b.games || 0; a.players += b.players || 0;
   for(const f of ['tierSource', 'sources']) for(const [k, v] of Object.entries(b[f] || {})) a[f][k] = (a[f][k] || 0) + v;
+  if(b.items && !a.items) a.items = b.items;
+  else if(b.items){
+    for(const [k, t] of Object.entries(b.items.tiers || {})){
+      const x = a.items.tiers[k] || (a.items.tiers[k] = { n: 0, w: {}, it: {} });
+      x.n += t.n;
+      for(const [w, n] of Object.entries(t.w)) x.w[w] = (x.w[w] || 0) + n;
+      for(const [c, v] of Object.entries(t.it)){ const y = x.it[c] || (x.it[c] = [0, 0]); y[0] += v[0]; y[1] += v[1]; }
+    }
+  }
   if(b.wins){ a.wins = a.wins || {}; for(const [k, v] of Object.entries(b.wins)) a.wins[k] = [...(a.wins[k] || []), ...v]; }
   if(b.top){
     if(!a.top) a.top = b.top;
@@ -283,19 +292,29 @@ async function main(){
     const l10nPath = l && l.data && l.data.l10Path;
     if(typeof l10nPath !== 'string' || !/^https?:\/\//i.test(l10nPath)) throw new Error('언어 파일 주소(l10Path)가 없어요');
     const l10nId = sha(l10nPath);
-    if(state.meta.l10nId !== l10nId || !state.meta.names){
+    const itemsOld = state.meta.itemsId !== l10nId || !state.meta.items;
+    if(state.meta.l10nId !== l10nId || !state.meta.names || itemsOld){
       const res = await fetch(l10nPath);
       if(!res.ok) throw new Error(`언어 파일: HTTP ${res.status}`);
       const text = (await res.text()).replace(/^\uFEFF/, '');
-      const names = {};
+      const names = {}, itemNames = {};
       for(const line of text.split(/\r?\n/)){
         const i = line.indexOf('┃'); if(i < 0) continue;
-        const m = /^Character\/Name\/(\d+)$/.exec(line.slice(0, i).trim());
-        if(m) names[m[1]] = line.slice(i + 1).replace(/<[^>]+>/g, '').trim();
+        const m = /^(Character|Item)\/Name\/(\d+)$/.exec(line.slice(0, i).trim());
+        if(m) (m[1] === 'Item' ? itemNames : names)[m[2]] = line.slice(i + 1).replace(/<[^>]+>/g, '').trim();
       }
       if(!Object.keys(names).length) throw new Error('언어 파일에서 캐릭터 이름을 찾지 못했어요');
       state.meta.names = names; state.meta.l10nId = l10nId;
       log(`  캐릭터 이름: ${Object.keys(names).length}개 새로 받음`);
+      if(itemsOld){ // weapons and armor: name + grade (L 전설, M 초월, E 영웅, 그 아래는 '')
+        const items = {};
+        for(const t of ['ItemWeapon', 'ItemArmor']) for(const r of (await api(`/v2/data/${t}`)).data || []){
+          if(r && r.code) items[r.code] = [itemNames[r.code] || `아이템 ${r.code}`, { Legend: 'L', Mythic: 'M', Epic: 'E' }[r.itemGrade] || ''];
+        }
+        if(!Object.keys(items).length) throw new Error('아이템 표가 비어 있어요');
+        state.meta.items = items; state.meta.itemsId = l10nId;
+        log(`  아이템 이름: ${Object.keys(items).length}개 새로 받음`);
+      }
     } else log('  캐릭터 이름: 그대로');
   }catch(e){
     if(e.fatal) throw e;
@@ -366,6 +385,32 @@ async function main(){
     return P;
   };
   const added = { all: 0 };
+  // what each player wore at the end of the game: slot order 무기, 옷, 머리, 팔, 다리
+  const gearOf = u => {
+    const e = u.equipment; if(!e || typeof e !== 'object') return [];
+    return [...new Set(Object.keys(e).sort((a, b) => a - b).map(k => Number(e[k])).filter(n => n > 0))];
+  };
+  // item pick rates, kept for later (not on the page yet): legendary and mythic items only.
+  // tiers: whole patch per tier (and IN1000) · days: per day, for everyone and for diamond and up
+  const highMin = (cfg.tiers.find(t => t.name.startsWith('다이아몬드')) || { min: 5000 }).min;
+  function countGear(P, u, w, tier, mmr, isTop, won){
+    const gear = gearOf(u); if(!gear.length) return;
+    const known = state.meta.items || {};
+    if(gear.some(c => !known[c])) state.meta.itemsId = null; // a new item: read the item list again next time
+    const codes = gear.filter(c => !known[c] || known[c][1] === 'L' || known[c][1] === 'M');
+    const I = P.items || (P.items = { tiers: {}, days: {} });
+    for(const k of isTop ? [tier, 'top'] : [tier]){
+      const t = I.tiers[k] || (I.tiers[k] = { n: 0, w: {}, it: {} });
+      t.n++; t.w[w] = (t.w[w] || 0) + 1;
+      for(const c of codes){ const a = t.it[c] || (t.it[c] = [0, 0]); a[0]++; a[1] += won; }
+    }
+    const ms = Date.parse(u.startDtm); if(!ms) return;
+    const day = new Date(ms + 9 * 3600e3).toISOString().slice(0, 10), D = I.days[day] || (I.days[day] = {});
+    for(const k of mmr !== null && mmr >= highMin ? ['all', 'high'] : ['all']){
+      const t = D[k] || (D[k] = { n: 0, it: {} });
+      t.n++; for(const c of codes) t.it[c] = (t.it[c] || 0) + 1;
+    }
+  }
   let rowsAdded = 0, topRows = 0;
   // fallbackMmr: one participant's current RP, used when the API gives no RP for the game
   function addGame(pk, id, rows, fallbackMmr, fallbackSrc, source){
@@ -394,7 +439,9 @@ async function main(){
       ];
       const count = (agg, key) => { const a = agg[key] || (agg[key] = [0, 0, 0, 0, 0, 0, 0]); vals.forEach((x, i) => a[i] += x); };
       count(P.agg, `${tier}|${ch}|${w}`);
-      if(topCut !== null && src === 'before' && mmr >= topCut){ // 랭커는 원래 티어에도 세고 IN1000에도 따로 세요
+      const isTop = topCut !== null && src === 'before' && mmr >= topCut;
+      countGear(P, u, w, tier, mmr, isTop, vals[3]);
+      if(isTop){ // 랭커는 원래 티어에도 세고 IN1000에도 따로 세요
         if(!P.top) P.top = { games: 0, players: 0, from: null, to: null, agg: {} };
         count(P.top.agg, `${ch}|${w}`);
         usedTop++;
@@ -405,7 +452,8 @@ async function main(){
             Number(pick(u, 'versionMinor')) || 0,
             // 같은 실험체가 여러 팀에 있어도 우승 팀을 찾을 수 있게 팀원 실험체를 같이 적어요
             rows.filter(m => m !== u && Number(m.teamNumber) > 0 && Number(m.teamNumber) === Number(u.teamNumber)).map(m => Number(m.characterNum)).filter(n => n > 0).slice(0, 3),
-            rows.filter(m => Number(m.characterNum) === ch).length]; // 이 경기에서 같은 실험체를 고른 사람 수
+            rows.filter(m => Number(m.characterNum) === ch).length, // 이 경기에서 같은 실험체를 고른 사람 수
+            gearOf(u)]; // 마지막에 입고 있던 장비
           if(cfg.replayNicknames && pick(u, 'nickname')) e.push(String(pick(u, 'nickname')).slice(0, 30));
           list.push(e);
           list.sort((x, y) => y[0] - x[0]);
@@ -557,7 +605,8 @@ async function main(){
   const newest = Object.keys(state.patches).sort(comparePatch)[0];
   for(const [k, p] of Object.entries(state.patches)){
     if(k !== newest || !cfg.replaysPerPick) delete p.wins;
-    else for(const c of Object.keys(p.wins || {})) p.wins[c] = p.wins[c].slice(0, cfg.replaysPerPick).map(e => cfg.replayNicknames ? e : e.slice(0, 6));
+    else for(const c of Object.keys(p.wins || {})) p.wins[c] = p.wins[c].slice(0, cfg.replaysPerPick).map(e => cfg.replayNicknames ? e : e.filter(x => typeof x !== 'string').slice(0, 7));
+    if(k !== newest && p.items) delete p.items.days; // the per-day counts are only for the patch being played
   }
 
   // 6. public stats file (no seen ids, no seed names)
@@ -579,9 +628,14 @@ async function main(){
   const names = state.meta.names || {};
   for(const c of [...new Set([...usedChars, ...(roster || []).map(String)])].sort((a, b) => a - b)) characters[c] = names[c] || `캐릭터 ${c}`;
 
+  const usedItems = wins => {
+    const o = {}, known = state.meta.items || {};
+    for(const v of Object.values(wins || {})) for(const e of v) for(const c of Array.isArray(e[6]) ? e[6] : []) if(known[c]) o[c] = known[c];
+    return o;
+  };
   const prev = await readJson(OUT, null);
   const content = { season: { id: seasonId, name: seasonShown, apiName: state.meta.seasonName || null }, tiers: tierNames, tierMins: [...cfg.tiers.map(t => t.min), null], roster: roster || null, characters, weapons: WEAPONS, patches,
-    replays: cfg.replaysPerPick && newest ? { patch: newest, fields: ['gameId', 'startSec', 'tk_k_d_a', 'hotfix', 'teammates', 'sameCharacter', 'nickname'], wins: state.patches[newest].wins || {} } : null };
+    replays: cfg.replaysPerPick && newest ? { patch: newest, fields: ['gameId', 'startSec', 'tk_k_d_a', 'hotfix', 'teammates', 'sameCharacter', 'equipment', 'nickname'], wins: state.patches[newest].wins || {}, items: usedItems(state.patches[newest].wins) } : null };
   const contentHash = sha(JSON.stringify(content));
   const changed = !prev || prev.contentHash !== contentHash;
   const stats = {
