@@ -20,6 +20,7 @@
 body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.55 system-ui,-apple-system,"Segoe UI","Malgun Gothic","Apple SD Gothic Neo",sans-serif}
 header{background:#1d2129;color:#fff;padding:20px 28px}
 header h1{margin:0;font-size:20px}
+header .unofficial{font-size:12px;font-weight:500;color:#c5cad3;border:1px solid #4a505c;border-radius:999px;padding:2px 9px;margin-left:6px;vertical-align:middle;white-space:nowrap}
 header p{margin:4px 0 0;color:#c5cad3;font-size:13px}
 main{max-width:1200px;margin:0 auto;padding:16px 20px 60px;display:grid;gap:16px}
 .card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:18px 20px;min-width:0}
@@ -113,7 +114,9 @@ tr.thin td{color:var(--muted)}
 details summary{cursor:pointer;font-weight:600}
 .method p,.method li{color:#374151;font-size:13px}
 .method code{background:#f3f4f6;padding:1px 5px;border-radius:4px;font-size:12px}
-footer{text-align:center;color:var(--muted);font-size:12px;padding:0 20px 30px}
+footer{color:var(--muted);font-size:12px;max-width:760px;margin:0 auto;padding:0 20px 40px;text-align:center;word-break:keep-all}
+footer p{margin:0 0 8px}
+footer b{color:var(--ink)}
 @media (max-width:640px){
   header{padding:16px 18px} main{padding:12px 10px 40px} .card{padding:14px}
   .filters{position:static}
@@ -122,7 +125,7 @@ footer{text-align:center;color:var(--muted);font-size:12px;padding:0 20px 30px}
 </head>
 <body>
 <header>
-  <h1>이터널리턴 너프 예측기</h1>
+  <h1>이터널리턴 너프 예측기 <span class="unofficial">비공식 팬 사이트</span></h1>
   <p>최근 랭크 경기의 픽률과 RP 획득량으로 다음 패치에서 너프·버프될 실험체를 점쳐봐요.</p>
 </header>
 <main>
@@ -150,6 +153,7 @@ footer{text-align:center;color:var(--muted);font-size:12px;padding:0 20px 30px}
     <section class="card" style="margin-top:16px">
       <h2>이번 패치 예상</h2>
       <p class="desc" id="picks-desc"></p>
+      <p class="desc" id="picks-age"></p>
       <div class="sub-h">너프 가능성</div>
       <div class="picks" id="picks-nerf"></div>
       <div class="sub-h">버프 가능성</div>
@@ -212,7 +216,12 @@ footer{text-align:center;color:var(--muted);font-size:12px;padding:0 20px 30px}
     </section>
   </div>
 </main>
-<footer>게임 데이터: <a href="https://developer.eternalreturn.io/" target="_blank" rel="noopener">이터널 리턴 Open API</a> · 팬이 만든 비공식 도구예요. 실제 패치 내용과 다를 수 있어요.</footer>
+<footer>
+  <p><b>재미로 보는 비공식 팬 사이트예요.</b> 여기 나오는 예측은 통계로 낸 추측일 뿐이라 실제 패치와 다를 수 있어요. 너무 진지하게 받아들이지 말고 가볍게 즐겨 주세요.</p>
+  <p>이 사이트는 Nimble Neuron Corp.가 운영하거나 보증하는 사이트가 아니에요. Eternal Return과 게임 데이터의 모든 권리는 Nimble Neuron Corp.에 있어요.</p>
+  <p>© Nimble Neuron Corp. ALL RIGHTS RESERVED. Eternal Return is a registered trademark or service mark of Nimble Neuron Corp.</p>
+  <p>데이터 출처: <a href="https://developer.eternalreturn.io/" target="_blank" rel="noopener">Eternal Return Open API</a></p>
+</footer>
 
 <script>
 'use strict';
@@ -662,7 +671,11 @@ function update(){
   compute();
   renderTiles(); renderPicks(); renderChart(); renderTable();
   const st = $('#status');
-  if(RESULT.P.games < 300){ st.style.display = 'block'; st.textContent = `${RESULT.P.key} 패치 표본이 아직 ${RESULT.P.games}판이에요. 몇 번 더 모이면 결과가 안정돼요.`; }
+  // how long this patch's records span: under a day is too early, about a week is comfortable
+  const P = RESULT.P, hours = P.from && P.to ? (Date.parse(P.to) - Date.parse(P.from)) / 3600e3 : 0;
+  const span = hours < 24 ? `${Math.max(1, Math.round(hours))}시간` : `${Math.floor(hours / 24)}일`;
+  $('#picks-age').textContent = `지금 ${span}치 기록이 쌓였어요. 패치 뒤 최소 하루, 넉넉하게는 일주일치가 쌓인 다음에 보는 걸 추천해요.`;
+  if(hours < 24 || P.games < 300){ st.style.display = 'block'; st.textContent = `${P.key} 패치 기록이 아직 ${span}치(${P.games.toLocaleString('ko-KR')}판)예요. 하루가 지나기 전에는 순위가 크게 바뀔 수 있으니 참고만 해 주세요.`; }
   else st.style.display = 'none';
 }
 
