@@ -246,7 +246,7 @@ footer b{color:var(--ink)}
         <ol>
           <li><b>픽률</b> = 그 실험체가 나온 기록 수 ÷ 전체 참가 기록 수. 평균 픽률(100% ÷ 실험체 수)보다 몇 배인지를 봐요.</li>
           <li><b>RP</b> = 평균 RP 획득량(또는 RP를 얻은 판 비율). <b>같은 티어 평균</b>과의 차이를 봐요. 낮은 티어일수록 판당 RP를 훨씬 많이 얻기 때문에, 그냥 섞으면 낮은 티어에서 인기 있는 실험체가 강해 보여요. 표에 나오는 RP와 1위 비율도 티어 차이를 보정한 값이에요.</li>
-          <li><b>픽률은 RP와 같은 방향일 때만 크게 반영해요.</b> 많이 고르지만 RP가 낮으면 '인기 캐릭터'일 뿐이라 높은 픽률을 너프 이유로 보지 않아요. RP가 평균이면 픽률을 절반만 반영해요.</li>
+          <li><b>픽률은 RP와 같은 방향일 때만 크게 반영해요.</b> 많이 고르는데 RP도 평균 이상이면 높은 픽률을 전부 반영해요. 인기 실험체는 익숙하지 않은 사람도 많이 써서, 평균만 지켜도 강한 편으로 봐요. RP가 평균보다 낮을수록 덜 반영하고, −1σ 이하면 '인기 캐릭터'일 뿐이라 너프 이유로 보지 않아요.</li>
           <li>각 항목이 이번 패치 실험체들 사이에서 몇 단계(σ) 위인지로 바꿔요. 이때 판수가 적어서 우연히 생길 수 있는 차이(표본 오차)만큼은 빼고 평균 쪽으로 당겨요. 그래서 판수가 적은 실험체는 점수가 50점 근처에 머물러요. 한 항목은 ±3σ까지만 반영해요.</li>
           <li><b>추세</b> = 직전 패치보다 픽률과 RP가 오른 정도. 두 패치 모두 기록이 충분한 티어만, 티어 비율을 이번 패치에 맞춰서 비교해요. 비교할 기록이 없는 실험체는 추세를 빼고 나머지 항목으로만 점수를 매겨요.</li>
           <li><b>장인 픽</b>: 픽률이 평균보다 낮으면 그 실험체만 파는 장인의 비중이 커서 RP가 높게 나오기 쉬워요. 그래서 높은 RP를 픽률이 낮을수록 덜 반영하고, 픽률이 평균의 절반 이하면 아예 반영하지 않아요. 낮은 RP는 그대로 반영해요(적게 고르고 약하면 버프 후보). 픽률이 평균의 0.75배 미만인데 RP가 +0.4σ 이상이면 '장인 픽' 칸에 나와요.</li>
@@ -471,9 +471,10 @@ function compute(){
     u.zTrend = t ? clamp((zTP(t) + zTR(t)) / 2, -3, 3) : 0;
     u.hasTrend = !!t;
     if(t){ u.dPickPrev = t.pc.pick - t.b.pick; u.dRPPrev = metric === 'plus' ? t.pc.plusRate - t.b.plusRate : t.pc.avgRP - t.b.avgRP; }
-    // pick rate counts toward a nerf only as far as RP agrees: a popular but weak character is not a nerf target,
+    // pick rate counts toward a nerf only as far as RP agrees: fully from average RP up (popular characters are played by
+    // everyone, so holding the average is already strong), less below it, not at all from -1 sigma down (popular but weak),
     // and a rarely picked but strong one is not a buff target. (RP 비중이 0이면 픽률을 그대로 써요)
-    const up = clamp((u.zRP + 1) / 2, 0, 1), down = clamp((1 - u.zRP) / 2, 0.3, 1); // 낮은 픽률은 RP가 높아도 30%는 반영 (장인 비중이 커서 RP가 높게 나오기 쉬움)
+    const up = clamp(u.zRP + 1, 0, 1), down = clamp((1 - u.zRP) / 2, 0.3, 1); // 낮은 픽률은 RP가 높아도 30%는 반영 (장인 비중이 커서 RP가 높게 나오기 쉬움)
     u.pickTerm = W.rp > 0 ? u.zPick * (u.zPick > 0 ? up : down) : u.zPick;
     // a rarely picked character is mostly played by its specialists, so its high RP says little about its strength:
     // high RP counts fully from the average pick rate up, less below it, and not at all from half the average down.
