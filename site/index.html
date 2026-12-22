@@ -230,6 +230,7 @@ const C = { likely: 'var(--v-likely)', maybe: 'var(--v-maybe)', hold: 'var(--v-h
 const VERDICT = { likely: '너프 유력', maybe: '너프 가능', hold: '관망', buffm: '버프 가능', buff: '버프 유력', thin: '표본 부족', rare: '픽률 매우 낮음', none: '기록 없음' };
 const isNum = v => typeof v === 'number' && Number.isFinite(v);
 const DEFAULT_W = { pick: 0.8, rp: 1.2, win: 0, trend: 0.4, minN: 50, likely: 78, maybe: 65 };
+const DEFAULT_TIERS = '다이아몬드 이상';
 const W_SPEC = [
   { k: 'rp', name: 'RP 비중', min: 0, max: 2, step: 0.1, hint: 'RP를 평균보다 잘 벌수록 점수가 올라가요' },
   { k: 'pick', name: '픽률 비중', min: 0, max: 2, step: 0.1, hint: '평균보다 많이 고를수록 점수가 올라가요' },
@@ -706,11 +707,14 @@ function setupFilters(){
   sets.push({ label: '직접 고르기', tiers: null });
   const ts = $('#f-tierset');
   sets.forEach((x, i) => ts.append(el('option', { value: i, hidden: x.tiers ? null : '' }, x.label)));
-  ts.addEventListener('change', () => {
+  const applySet = () => {
     const x = sets[Number(ts.value)]; if(!x || !x.tiers) return;
     document.querySelectorAll('#f-tiers input').forEach(inp => { inp.checked = x.tiers.includes(Number(inp.value)); inp.parentElement.classList.toggle('active', inp.checked); });
-    update();
-  });
+  };
+  ts.addEventListener('change', () => { applySet(); update(); });
+  // 처음 열었을 때 선택되는 티어 범위 (그 티어 기록이 없으면 전체 티어)
+  const first = sets.findIndex(x => x.label === DEFAULT_TIERS);
+  if(first > 0){ ts.value = String(first); applySet(); }
   window.syncTierSet = () => {
     const on = [...document.querySelectorAll('#f-tiers input:checked')].map(i => Number(i.value)).sort().join();
     const k = sets.findIndex(x => x.tiers && [...x.tiers].sort().join() === on);
