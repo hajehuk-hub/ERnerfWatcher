@@ -79,6 +79,11 @@ label{cursor:pointer;user-select:none}
 
 /* chart */
 .chart-wrap{position:relative}
+#chart{touch-action:pan-y}
+#chart.zoomed{touch-action:none;cursor:grab}
+#chart.dragging{cursor:grabbing;user-select:none}
+.zoom button{padding:4px 10px;font-size:13px}
+.zoom button:disabled{opacity:.45;cursor:default}
 #chart svg{display:block;width:100%;height:auto;overflow:visible}
 #chart text{font:12px system-ui,-apple-system,"Segoe UI","Malgun Gothic",sans-serif;fill:var(--ink2)}
 #chart .dlabel{fill:var(--ink);font-size:12px;paint-order:stroke;stroke:#fff;stroke-width:3px;stroke-linejoin:round}
@@ -189,8 +194,11 @@ footer b{color:var(--ink)}
 
     <section class="card" style="margin-top:16px">
       <h2>픽률 × RP 지도</h2>
-      <p class="desc">오른쪽 위로 갈수록 많이 고르고 RP도 잘 버는 실험체예요. 점선은 평균이에요. 점을 누르면 아래 표에서 찾아줘요.</p>
-      <div class="legend" id="legend"></div>
+      <p class="desc">오른쪽 위로 갈수록 많이 고르고 RP도 잘 버는 실험체예요. 점선은 평균이에요. 점을 누르면 아래 표에서 찾아줘요. <b>마우스 휠로 확대</b>하고 끌어서 움직일 수 있어요 (휴대폰은 두 손가락). 확대할수록 이름이 더 많이 보여요.</p>
+      <div class="row" style="justify-content:space-between">
+        <div class="legend" id="legend"></div>
+        <div class="row zoom"><button type="button" id="z-in" aria-label="확대">＋</button><button type="button" id="z-out" aria-label="축소">－</button><button type="button" id="z-reset">전체 보기</button></div>
+      </div>
       <div class="chart-wrap"><div id="chart"></div><div class="tip" id="tip"></div></div>
     </section>
 
@@ -610,54 +618,136 @@ function niceTicks(lo, hi, count = 5){
   return t;
 }
 
+// zoom state of the map: which part of the full range is shown (null = all of it)
+const ZOOM_MAX = 15;
+const MAP = { view: null, full: null, key: '', geo: null, hl: null };
+function setView(v){
+  const f = MAP.full; if(!f) return;
+  const fw = f.x1 - f.x0, fh = f.y1 - f.y0;
+  let k = Math.max(1, Math.min(ZOOM_MAX, fw / (v.x1 - v.x0)));
+  if(k < 1.02){ MAP.view = null; return; }
+  const w = fw / k, h = fh / k;                       // both axes keep the same zoom
+  const x0 = clamp(v.x0, f.x0, f.x1 - w), y0 = clamp(v.y0, f.y0, f.y1 - h);
+  MAP.view = { x0, x1: x0 + w, y0, y1: y0 + h };
+}
+// zoom by factor around a point given as a share (0..1) of the plot area, measured from its left and bottom edges
+function zoomAt(factor, fx = 0.5, fy = 0.5){
+  const v = MAP.view || MAP.full; if(!v) return;
+  const k = clamp((MAP.full.x1 - MAP.full.x0) / (v.x1 - v.x0) * factor, 1, ZOOM_MAX);
+  const w = (MAP.full.x1 - MAP.full.x0) / k, h = (MAP.full.y1 - MAP.full.y0) / k;
+  const px = v.x0 + fx * (v.x1 - v.x0), py = v.y0 + fy * (v.y1 - v.y0);
+  setView({ x0: px - fx * w, x1: px + (1 - fx) * w, y0: py - fy * h, y1: py + (1 - fy) * h });
+  drawSoon();
+}
+function panBy(dx, dy){ // screen pixels
+  const v = MAP.view, g = MAP.geo; if(!v || !g) return;
+  const mx = -dx / g.pw * (v.x1 - v.x0), my = dy / g.ph * (v.y1 - v.y0);
+  setView({ x0: v.x0 + mx, x1: v.x1 + mx, y0: v.y0 + my, y1: v.y1 + my });
+  drawSoon();
+}
+let drawQueued = false;
+function drawSoon(){ if(drawQueued) return; drawQueued = true; requestAnimationFrame(() => { drawQueued = false; renderChart(); }); }
+function setupZoom(){
+  const box = $('#chart');
+  const share = (cx, cy) => { const r = box.getBoundingClientRect(), g = MAP.geo; return [clamp((cx - r.left - g.l) / g.pw, 0, 1), clamp(1 - (cy - r.top - g.t) / g.ph, 0, 1)]; };
+  box.addEventListener('wheel', e => {
+    if(!MAP.geo || (e.deltaY > 0 && !MAP.view)) return;   // already the whole map: let the page scroll down as usual
+    if(!e.deltaY) return;
+    e.preventDefault();
+    const px = e.deltaY * (e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? 400 : 1);
+    zoomAt(clamp(Math.exp(-px * (e.ctrlKey ? 0.01 : 0.002)), 0.6, 1.6), ...share(e.clientX, e.clientY));
+  }, { passive: false });
+  const pts = new Map(); let moved = false;
+  box.addEventListener('pointerdown', e => { if(e.button) return; if(!pts.size) moved = false; pts.set(e.pointerId, [e.clientX, e.clientY]); });
+  box.addEventListener('pointermove', e => {
+    const a = pts.get(e.pointerId); if(!a || !MAP.geo) return;
+    const now = [e.clientX, e.clientY];
+    if(pts.size === 2){ // pinch
+      const o = [...pts.entries()].find(([id]) => id !== e.pointerId)[1];
+      const d0 = Math.hypot(a[0] - o[0], a[1] - o[1]), d1 = Math.hypot(now[0] - o[0], now[1] - o[1]);
+      moved = true; pts.set(e.pointerId, now);
+      if(d0 > 10 && d1 > 10) zoomAt(d1 / d0, ...share((now[0] + o[0]) / 2, (now[1] + o[1]) / 2));
+      return;
+    }
+    if(!MAP.view) return;
+    if(!moved && Math.hypot(now[0] - a[0], now[1] - a[1]) < 5) return;
+    if(!moved){ moved = true; try{ box.setPointerCapture(e.pointerId); }catch(err){} box.classList.add('dragging'); }
+    pts.set(e.pointerId, now); panBy(now[0] - a[0], now[1] - a[1]);
+  });
+  const end = e => { pts.delete(e.pointerId); if(!pts.size) box.classList.remove('dragging'); };
+  for(const t of ['pointerup', 'pointercancel']) window.addEventListener(t, end);
+  box.addEventListener('click', e => { if(moved){ e.stopPropagation(); e.preventDefault(); moved = false; } }, true); // the end of a drag is not a click
+  $('#z-in').addEventListener('click', () => zoomAt(1.6));
+  $('#z-out').addEventListener('click', () => zoomAt(1 / 1.6));
+  $('#z-reset').addEventListener('click', () => { MAP.view = null; renderChart(); });
+}
+
 function renderChart(){
-  const box = $('#chart'); box.textContent = '';
+  const box = $('#chart'); box.textContent = ''; $('#tip').style.display = 'none';
   const pts = RESULT.elig;
   const lg = $('#legend'); lg.textContent = '';
   for(const v of ['likely', 'maybe', 'hold', 'buffm', 'buff']) lg.append(el('span', {}, el('i', { style: `background:${vColor(v)}` }), VERDICT[v]));
-  if(pts.length < 2){ box.append(el('p', { class: 'muted small' }, '최소 표본을 넘는 실험체가 2개 이상 있어야 그릴 수 있어요.')); return; }
+  if(pts.length < 2){ box.append(el('p', { class: 'muted small' }, '최소 표본을 넘는 실험체가 2개 이상 있어야 그릴 수 있어요.')); MAP.full = MAP.view = MAP.geo = null; box.classList.remove('zoomed'); return; }
   const plus = RESULT.metric === 'plus';
   const yv = u => plus ? u.plusRate * 100 : u.avgRP;
   const width = Math.max(320, box.clientWidth || 800), height = width < 560 ? 340 : 420;
   const m = { l: 52, r: 18, t: 14, b: 44 };
   const xs = pts.map(u => u.pick * 100), ys = pts.map(yv);
   const avgPick = 100 / RESULT.U, avgY = plus ? RESULT.aP.plusRate * 100 : RESULT.aP.mu;
-  const xT = niceTicks(0, Math.max(...xs, avgPick) * 1.05);
-  const yT = niceTicks(Math.min(...ys, avgY), Math.max(...ys, avgY));
-  const X = v => m.l + (v - xT[0]) / (xT.at(-1) - xT[0]) * (width - m.l - m.r);
-  const Y = v => height - m.b - (v - yT[0]) / (yT.at(-1) - yT[0]) * (height - m.t - m.b);
+  const xF = niceTicks(0, Math.max(...xs, avgPick) * 1.05), yF = niceTicks(Math.min(...ys, avgY), Math.max(...ys, avgY));
+  // another patch, tier, unit or metric is another map: start from the whole view again
+  const mapKey = [RESULT.P.key, [...RESULT.tiers].join(), RESULT.unit, RESULT.metric].join('|');
+  if(mapKey !== MAP.key){ MAP.key = mapKey; MAP.view = null; }
+  MAP.full = { x0: xF[0], x1: xF.at(-1), y0: yF[0], y1: yF.at(-1) };
+  if(MAP.view) setView(MAP.view);                     // keep it inside the range after the data changed
+  const V = MAP.view || MAP.full, zoomed = !!MAP.view;
+  const inside = (v, a, b) => v >= a - 1e-9 && v <= b + 1e-9;
+  const xT = zoomed ? niceTicks(V.x0, V.x1).filter(t => inside(t, V.x0, V.x1)) : xF;
+  const yT = zoomed ? niceTicks(V.y0, V.y1).filter(t => inside(t, V.y0, V.y1)) : yF;
+  const pw = width - m.l - m.r, ph = height - m.t - m.b;
+  const X = v => m.l + (v - V.x0) / (V.x1 - V.x0) * pw;
+  const Y = v => height - m.b - (v - V.y0) / (V.y1 - V.y0) * ph;
+  const scr = (box.clientWidth || width) / width;     // the drawing can be scaled down on very narrow screens
+  MAP.geo = { l: m.l * scr, t: m.t * scr, pw: pw * scr, ph: ph * scr };
+  box.classList.toggle('zoomed', zoomed);
+  $('#z-out').disabled = $('#z-reset').disabled = !zoomed;
+  $('#z-in').disabled = zoomed && (MAP.full.x1 - MAP.full.x0) / (V.x1 - V.x0) >= ZOOM_MAX - 0.01;
+  const shown = pts.filter(u => inside(u.pick * 100, V.x0, V.x1) && inside(yv(u), V.y0, V.y1));
+  const tickD = step => step >= 1 && Math.abs(step % 1) < 1e-9 ? 0 : step >= 0.1 && Math.abs(step * 10 % 1) < 1e-9 ? 1 : 2;
+  const xD = zoomed && xT.length > 1 ? tickD(xT[1] - xT[0]) : null, yD = zoomed && yT.length > 1 ? tickD(yT[1] - yT[0]) : null;
   const s = svg('svg', { viewBox: `0 0 ${width} ${height}`, role: 'img', 'aria-label': '픽률과 RP 산점도. 같은 값이 아래 표에 있어요.' });
   // grid
-  for(const t of yT){ s.append(svg('line', { x1: m.l, x2: width - m.r, y1: Y(t), y2: Y(t), stroke: 'var(--grid)', 'stroke-width': 1 })); const tx = svg('text', { x: m.l - 8, y: Y(t) + 4, 'text-anchor': 'end', class: 'num' }); tx.textContent = plus ? fmt(t, 0) + '%' : (t > 0 ? '+' : '') + fmt(t, Math.abs(t) < 10 && t % 1 ? 1 : 0); s.append(tx); }
-  for(const t of xT){ s.append(svg('line', { x1: X(t), x2: X(t), y1: m.t, y2: height - m.b, stroke: 'var(--grid)', 'stroke-width': 1 })); const tx = svg('text', { x: X(t), y: height - m.b + 16, 'text-anchor': 'middle', class: 'num' }); tx.textContent = fmt(t, t % 1 ? 1 : 0) + '%'; s.append(tx); }
+  for(const t of yT){ s.append(svg('line', { x1: m.l, x2: width - m.r, y1: Y(t), y2: Y(t), stroke: 'var(--grid)', 'stroke-width': 1 })); const tx = svg('text', { x: m.l - 8, y: Y(t) + 4, 'text-anchor': 'end', class: 'num' }); tx.textContent = plus ? fmt(t, yD ?? 0) + '%' : (t > 0 ? '+' : '') + fmt(t, yD ?? (Math.abs(t) < 10 && t % 1 ? 1 : 0)); s.append(tx); }
+  for(const t of xT){ s.append(svg('line', { x1: X(t), x2: X(t), y1: m.t, y2: height - m.b, stroke: 'var(--grid)', 'stroke-width': 1 })); const tx = svg('text', { x: X(t), y: height - m.b + 16, 'text-anchor': 'middle', class: 'num' }); tx.textContent = fmt(t, xD ?? (t % 1 ? 1 : 0)) + '%'; s.append(tx); }
   s.append(svg('line', { x1: m.l, x2: width - m.r, y1: height - m.b, y2: height - m.b, stroke: 'var(--axis)', 'stroke-width': 1 }));
   const xl = svg('text', { x: (m.l + width - m.r) / 2, y: height - 6, 'text-anchor': 'middle' }); xl.textContent = '픽률'; s.append(xl);
   const yl = svg('text', { x: 14, y: (m.t + height - m.b) / 2, 'text-anchor': 'middle', transform: `rotate(-90 14 ${(m.t + height - m.b) / 2})` }); yl.textContent = plus ? 'RP 획득률' : '평균 RP'; s.append(yl);
   // reference lines (dashed, secondary ink) with name + number
-  s.append(svg('line', { x1: X(avgPick), x2: X(avgPick), y1: m.t, y2: height - m.b, stroke: 'var(--ink2)', 'stroke-width': 1.5, 'stroke-dasharray': '6 4' }));
-  s.append(svg('line', { x1: m.l, x2: width - m.r, y1: Y(avgY), y2: Y(avgY), stroke: 'var(--ink2)', 'stroke-width': 1.5, 'stroke-dasharray': '6 4' }));
-  const r1 = svg('text', { x: X(avgPick) + 5, y: m.t + 12 }); r1.textContent = `평균 픽률 ${fmt(avgPick, 2)}%`; s.append(r1);
-  const r2 = svg('text', { x: width - m.r - 4, y: Y(avgY) - 6, 'text-anchor': 'end' }); r2.textContent = plus ? `평균 ${fmt(avgY, 1)}%` : `평균 ${signed(avgY)}`; s.append(r2);
+  const seeX = inside(avgPick, V.x0, V.x1), seeY = inside(avgY, V.y0, V.y1);
+  if(seeX) s.append(svg('line', { x1: X(avgPick), x2: X(avgPick), y1: m.t, y2: height - m.b, stroke: 'var(--ink2)', 'stroke-width': 1.5, 'stroke-dasharray': '6 4' }));
+  if(seeY) s.append(svg('line', { x1: m.l, x2: width - m.r, y1: Y(avgY), y2: Y(avgY), stroke: 'var(--ink2)', 'stroke-width': 1.5, 'stroke-dasharray': '6 4' }));
+  const r1 = svg('text', { x: X(avgPick) + 5, y: m.t + 12 }); r1.textContent = `평균 픽률 ${fmt(avgPick, 2)}%`; if(seeX) s.append(r1);
+  const r2 = svg('text', { x: width - m.r - 4, y: Y(avgY) - 6, 'text-anchor': 'end' }); r2.textContent = plus ? `평균 ${fmt(avgY, 1)}%` : `평균 ${signed(avgY)}`; if(seeY) s.append(r2);
 
   // dots: neutral first so colored ones sit on top
   const order = { hold: 0, buffm: 1, buff: 2, maybe: 3, likely: 4 };
-  const sorted = pts.slice().sort((a, b) => order[a.verdict] - order[b.verdict] || a.score - b.score);
+  const sorted = shown.slice().sort((a, b) => order[a.verdict] - order[b.verdict] || a.score - b.score);
   const tip = $('#tip');
   for(const u of sorted){
     const cx = X(u.pick * 100), cy = Y(yv(u));
     const hit = svg('circle', { cx, cy, r: 12, class: 'hit', 'data-key': u.key });
-    const dot = svg('circle', { cx, cy, r: 5, class: 'dot', fill: vColor(u.verdict), 'data-key': u.key });
+    const dot = svg('circle', { cx, cy, r: 5, class: 'dot' + (u.key === MAP.hl ? ' hl' : ''), fill: vColor(u.verdict), 'data-key': u.key });
     hit.addEventListener('pointerenter', () => showTip(u, cx, cy, width));
     hit.addEventListener('pointerleave', () => { tip.style.display = 'none'; });
     hit.addEventListener('click', () => focusRow(u.key));
     s.append(hit, dot);
   }
   box.append(s);
-  // direct labels: highest scores + lowest, skip on collision
-  const boxes = [];
+  // direct labels: highest scores + lowest, skip on collision. Zoomed in: every dot in view, the clearest verdicts first
+  const boxes = [seeX && r1, seeY && r2].filter(Boolean).map(t => { const b = t.getBBox(); return { x: b.x, y: b.y, w: b.width, h: b.height }; }); // names keep clear of the average labels
   const want = pts.slice().sort((a, b) => b.score - a.score);
-  const pick = [...want.slice(0, 6), ...want.slice(-2).filter(u => u.verdict === 'buff' || u.verdict === 'buffm')];
-  const dotBoxes = pts.map(u => ({ x: X(u.pick * 100) - 5, y: Y(yv(u)) - 5, w: 10, h: 10 }));
+  const pick = zoomed ? shown.slice().sort((a, b) => Math.abs(b.score - 50) - Math.abs(a.score - 50)) : [...want.slice(0, 6), ...want.slice(-2).filter(u => u.verdict === 'buff' || u.verdict === 'buffm')];
+  const dotBoxes = shown.map(u => ({ x: X(u.pick * 100) - 5, y: Y(yv(u)) - 5, w: 10, h: 10 }));
   const overlaps = b => [...boxes, ...dotBoxes].some(o => b.x < o.x + o.w && b.x + b.w > o.x && b.y < o.y + o.h && b.y + b.h > o.y);
   for(const u of pick){
     const cx = X(u.pick * 100), cy = Y(yv(u));
@@ -760,6 +850,7 @@ function focusRow(key){
   tr.scrollIntoView({ behavior: 'smooth', block: 'center' });
   tr.classList.remove('flash'); void tr.offsetWidth; tr.classList.add('flash');
   document.querySelectorAll('#chart .dot.hl').forEach(d => d.classList.remove('hl'));
+  MAP.hl = key;
   const d = document.querySelector(`#chart .dot[data-key="${CSS.escape(key)}"]`); if(d) d.classList.add('hl');
 }
 
@@ -862,6 +953,7 @@ function setupFilters(){
   $('#f-search').addEventListener('input', renderTable);
   $('#f-thin').addEventListener('change', renderTable);
   $('#w-reset').addEventListener('click', () => { W = { ...DEFAULT_W }; saveWeights(); syncSliders(); update(); });
+  setupZoom();
   let rz; window.addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(renderChart, 150); });
 }
 
