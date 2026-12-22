@@ -1,31 +1,34 @@
 name: 랭크 통계 수집
 
+# 수집이 끝나면 맨 아래 next 작업이 다음 수집을 스스로 불러요 (시작한 지 30분 뒤, 밀려 있으면 바로).
+# GitHub 예약 실행은 몇 시간씩 늦거나 빠질 때가 많아서, 이어 부르기가 끊겼을 때 되살리는 용도로만 써요.
+# 멈추고 싶으면 Actions → 랭크 통계 수집 → ⋯ → Disable workflow
 on:
   schedule:
-    - cron: '11,41 * * * *'       # 30분마다 (매시 11분·41분). 한 번 도는 데 20분 안팎, API 1,000~1,600번
-  workflow_dispatch:              # Actions 탭에서 직접 실행
-    inputs:
-      games:
-        description: '이번에 새로 받을 랭커 표본 경기 수 (비워 두면 config/collect.json 값)'
-        required: false
-        default: ''
-  push:                           # 페이지를 바꿔 올리면 수집 없이 페이지만 다시 배포해요
+    - cron: '17 */2 * * *'        # 비상용: 2시간마다
+  workflow_dispatch:              # 직접 실행 + 이어 부르기
+  push:                           # 페이지를 바꿔 올리면 수집 없이 페이지만 바로 배포해요
     branches: [main]
     paths:
       - 'site/index.html'
       - '.github/workflows/collect-stats.yml'
 
-concurrency:
-  group: collect-stats
-  cancel-in-progress: false
-
 jobs:
   collect:
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    concurrency:                  # 수집은 한 번에 하나만. 페이지 배포(push)는 수집을 기다리지 않아요
+      group: ${{ github.event_name == 'push' && 'page-only' || 'collect-stats' }}
+      cancel-in-progress: false
     permissions:
       contents: write             # data-store 브랜치에 집계를 덮어쓰려고 필요해요
+    outputs:
+      started: ${{ steps.clock.outputs.started }}
     steps:
+      - id: clock
+        name: 시작 시각 기록
+        run: echo "started=$(date +%s)" >> "$GITHUB_OUTPUT"
+
       - uses: actions/checkout@v4
 
       - uses: actions/setup-node@v4
@@ -47,7 +50,6 @@ jobs:
         if: github.event_name != 'push'
         env:
           ER_API_KEY: ${{ secrets.ER_API_KEY }}
-          GAMES_PER_RUN: ${{ inputs.games }}
         run: node scripts/collect-stats.mjs
 
       - name: 집계 저장 (data-store 브랜치에 덮어쓰기)
@@ -83,6 +85,12 @@ jobs:
             echo "main에 올리지 못했어요. 다음 실행에서 다시 해요"
           fi
 
+      # 수집하는 동안 index.html을 새로 올렸을 수 있어서, 배포 직전에 최신 페이지로 맞춰요
+      - name: 최신 페이지로 맞추기
+        run: |
+          git fetch -q --depth=1 origin main
+          git checkout -q FETCH_HEAD -- site/index.html
+
       - name: Pages 설정 확인
         uses: actions/configure-pages@v5
 
@@ -94,6 +102,9 @@ jobs:
   deploy:
     needs: collect
     runs-on: ubuntu-latest
+    concurrency:
+      group: deploy-pages
+      cancel-in-progress: false
     permissions:
       pages: write
       id-token: write
@@ -103,3 +114,32 @@ jobs:
     steps:
       - id: deployment
         uses: actions/deploy-pages@v4
+
+  next:
+    name: 다음 수집 부르기
+    needs: [collect, deploy]
+    if: ${{ !cancelled() && github.event_name != 'push' }}   # 점검 중이라 수집이 실패해도 이어 불러요
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      actions: write              # 다음 실행을 부르려고 필요해요
+    env:
+      GH_TOKEN: ${{ github.token }}
+      STARTED: ${{ needs.collect.outputs.started }}
+    steps:
+      - name: 기다렸다가 다음 수집 시작
+        run: |
+          now=$(date +%s)
+          elapsed=$(( now - ${STARTED:-$now} ))
+          if [ "$elapsed" -ge 1500 ]; then wait=0; else wait=$(( 1800 - elapsed )); fi
+          echo "이번 수집에 $(( elapsed / 60 ))분 걸렸어요. $(( wait / 60 ))분 뒤에 다음 수집을 불러요"
+          sleep "$wait"
+          # 나보다 늦게 시작한 수집이 이미 있으면 그쪽이 이어 부르니까 여기서 끝내요 (두 줄로 늘어나는 것 방지)
+          newer=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/collect-stats.yml/runs?per_page=30" \
+            --jq "[.workflow_runs[] | select(.event != \"push\" and .status != \"completed\" and .run_number > $GITHUB_RUN_NUMBER)] | length")
+          if [ "$newer" -gt 0 ]; then
+            echo "다른 수집이 이미 있어서 그쪽에 맡겨요"
+          else
+            gh workflow run collect-stats.yml -R "$GITHUB_REPOSITORY" --ref main
+            echo "다음 수집을 불렀어요"
+          fi
