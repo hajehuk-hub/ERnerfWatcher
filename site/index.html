@@ -211,6 +211,7 @@ footer b{color:var(--ink)}
           <li>게임 번호를 순서대로 전부 확인해서 <b>랭크 스쿼드 경기를 모두</b> 세요. 아직 안 끝났을 수 있는 최근 30분 안의 경기는 다음 수집에서 세요.</li>
           <li>2026년 12월 22일까지 모은 기록에는 상위 랭커 경기를 더 많이 모으던 예전 방식이 섞여 있어요. 그때의 패치는 전체 티어로 보면 미스릴 이상 쪽으로 기울어요.</li>
           <li>티어는 경기 전 RP → 팀 평균 RP → 참가자 한 명의 현재 RP 순서로, 있는 값으로 나눠요. 그래서 경계 근처는 옆 티어로 들어갈 수 있어요.</li>
+          <li><b>IN1000</b>은 경기 전 RP가 그때의 전체 1000위 컷 이상이던 사람만 따로 센 기록이에요. 미스릴 이상 같은 원래 티어에도 똑같이 들어 있어요. 2026년 12월 말부터 모으기 시작해서 그 전 경기는 빠져 있어요.</li>
           <li>'실험체+무기'로 볼 때 알렉스는 한 판에 무기를 바꿔 가며 쓰기 때문에 무기별로 나누지 않고 하나로 합쳐요.</li>
           <li>팀 게임이라 한 실험체의 성적에 팀원 영향이 섞여 있어요.</li>
           <li>핫픽스(예: 13.3.1)는 같은 패치로 합쳐서 세요. 핫픽스로 바뀐 실험체는 이전 기록이 섞여 있어요.</li>
@@ -235,6 +236,7 @@ const VERDICT = { likely: '너프 유력', maybe: '너프 가능', hold: '관망
 const isNum = v => typeof v === 'number' && Number.isFinite(v);
 const DEFAULT_W = { pick: 0.8, rp: 1.2, win: 0, trend: 0.4, minN: 50, likely: 78, maybe: 65 };
 const DEFAULT_TIERS = '다이아몬드 이상';
+const TOP = 100, TOP_NAME = 'IN1000';   // 랭커(전체 1000위 안) 기록: 다른 티어와 겹치게 따로 센 묶음
 const TRUST_LO = 0.5, TRUST_HI = 1;   // 높은 RP를 믿는 정도: 픽률이 평균의 0.5배 이하면 0%, 평균 이상이면 100%
 const W_SPEC = [
   { k: 'rp', name: 'RP 비중', min: 0, max: 2, step: 0.1, hint: 'RP를 평균보다 잘 벌수록 점수가 올라가요' },
@@ -482,7 +484,7 @@ function renderTiles(){
     tile('비교 패치 (추세)', B ? B.key : '없음',
       !B ? '직전 패치 기록이 아직 없어요'
       : !RESULT.trendTiers.length ? '고른 티어의 직전 패치 기록이 부족해서 추세는 빼고 계산해요'
-      : RESULT.trendTiers.length < RESULT.tiers.size ? `${B.games.toLocaleString('ko-KR')}판 · ${RESULT.trendTiers.map(t => DATA.tiers[t]).join(', ')} 기록으로만 비교`
+      : RESULT.trendTiers.length < RESULT.tiers.size ? `${B.games.toLocaleString('ko-KR')}판 · ${RESULT.trendTiers.map(t => t === TOP ? TOP_NAME : DATA.tiers[t]).join(', ')} 기록으로만 비교`
       : `${B.games.toLocaleString('ko-KR')}판 · 같은 티어 비율로 맞춰 비교`),
   );
 }
@@ -703,10 +705,16 @@ function update(){
   renderTiles(); renderPicks(); renderChart(); renderTable();
   const st = $('#status');
   // how long this patch's records span: under a day is too early, about a week is comfortable
-  const P = RESULT.P, hours = P.from && P.to ? (Date.parse(P.to) - Date.parse(P.from)) / 3600e3 : 0;
+  // IN1000 has been counted only since the day it was added, so its span and game count are its own
+  const onTop = RESULT.tiers.has(TOP), P = onTop ? { key: RESULT.P.key, games: 0, ...(RESULT.P.top || {}) } : RESULT.P, hours = P.from && P.to ? (Date.parse(P.to) - Date.parse(P.from)) / 3600e3 : 0;
+  if(onTop && !P.games){
+    $('#picks-age').textContent = `이 패치에는 IN1000 기록이 없어요. 다른 패치나 티어를 골라 주세요.`;
+    st.style.display = 'none';
+    return;
+  }
   const span = hours < 24 ? `${Math.max(1, Math.round(hours))}시간` : `${Math.floor(hours / 24)}일`;
-  $('#picks-age').textContent = `지금 ${span}치 기록이 쌓였어요. 패치 뒤 최소 하루, 넉넉하게는 일주일치가 쌓인 다음에 보는 걸 추천해요.`;
-  if(hours < 24 || P.games < 300){ st.style.display = 'block'; st.textContent = `${P.key} 패치 기록이 아직 ${span}치(${P.games.toLocaleString('ko-KR')}판)예요. 하루가 지나기 전에는 순위가 크게 바뀔 수 있으니 참고만 해 주세요.`; }
+  $('#picks-age').textContent = `지금 ${span}치 기록이 쌓였어요. 패치 뒤 최소 하루, 넉넉하게는 일주일치가 쌓인 다음에 보는 걸 추천해요.${onTop ? ` IN1000 컷은 RP ${Number(P.cut).toLocaleString('ko-KR')}예요 (마지막 수집 기준).` : ''}`;
+  if(hours < 24 || P.games < 300){ st.style.display = 'block'; st.textContent = `${P.key} 패치${onTop ? ' ' + TOP_NAME : ''} 기록이 아직 ${span}치(${P.games.toLocaleString('ko-KR')}판)예요. 하루가 지나기 전에는 순위가 크게 바뀔 수 있으니 참고만 해 주세요.`; }
   else st.style.display = 'none';
 }
 
@@ -715,13 +723,24 @@ function setupFilters(){
   DATA.patches.forEach((p, i) => ps.append(el('option', { value: i }, `${p.key} (${p.games.toLocaleString('ko-KR')}판)`)));
   const tiersWithData = new Set();
   for(const p of DATA.patches) for(const r of p.rows) tiersWithData.add(r[0]);
+  const hasTop = tiersWithData.delete(TOP);   // 다른 티어와 겹치므로 '전체'나 '~ 이상'에는 넣지 않아요
   const tb = $('#f-tiers');
+  if(hasTop){
+    const input = el('input', { type: 'checkbox', value: TOP });
+    input.addEventListener('change', () => {
+      if(!input.checked){ input.checked = true; return; }
+      ts.value = String(sets.findIndex(x => x.label === TOP_NAME)); applySet(); update();
+    });
+    tb.append(el('label', { class: 'chip', title: '경기 전 RP가 전체 1000위 컷 이상이던 사람만' }, input, TOP_NAME));
+  }
   DATA.tiers.forEach((name, i) => {
     if(!tiersWithData.has(i)) return;
     const input = el('input', { type: 'checkbox', value: i, checked: true });
     const chip = el('label', { class: 'chip active' }, input, name);
     input.addEventListener('change', () => {
       if(!document.querySelector('#f-tiers input:checked')){ input.checked = true; return; }
+      const top = document.querySelector(`#f-tiers input[value="${TOP}"]`);
+      if(top && top.checked){ top.checked = false; top.parentElement.classList.remove('active'); }
       chip.classList.toggle('active', input.checked); syncTierSet(); update();
     });
     tb.append(chip);
@@ -729,6 +748,7 @@ function setupFilters(){
   // quick ranges: "다이아몬드 이상" = every tier whose RP floor is at least diamond's
   const mins = Array.isArray(DATA.tierMins) ? DATA.tierMins : [];
   const sets = [{ label: '전체 티어', tiers: [...tiersWithData] }];
+  if(hasTop) sets.push({ label: TOP_NAME, tiers: [TOP] });
   DATA.tiers.forEach((name, i) => {
     if(mins[i] == null || !(mins[i] > 0)) return;
     const tiers = [...tiersWithData].filter(t => mins[t] != null && mins[t] >= mins[i]);
@@ -781,6 +801,7 @@ async function main(){
     st.textContent = '아직 모은 경기가 없어요. 다음 수집이 끝나면 결과가 나와요.';
     return;
   }
+  for(const p of DATA.patches) if(p.top) for(const r of p.top.rows) p.rows.push([TOP, ...r]);
   const head = document.querySelector('header p');
   head.textContent = `${DATA.season && DATA.season.name ? DATA.season.name + ' · ' : ''}마지막 수집 ${when(DATA.checkedAt)} · 표본: ${DATA.sample || '랭크 스쿼드 경기'}`;
   $('#filters').hidden = false; $('#content').hidden = false;
