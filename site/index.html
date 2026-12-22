@@ -87,6 +87,12 @@ label{cursor:pointer;user-select:none}
 .replay .linkish:hover{text-decoration:underline;background:none}
 .replay > button{padding:5px 10px;font-size:13px;white-space:nowrap}
 
+/* official patch notes */
+.notes{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:6px 0 10px;font-size:13px;color:var(--muted)}
+.notes a{display:inline-block;padding:3px 10px;border:1px solid var(--line);border-radius:999px;color:var(--ink);text-decoration:none;background:#fafafa}
+.notes a:hover{border-color:#c8ccd2}
+.notes a.new{border-color:var(--accent);background:var(--accent-soft);color:var(--accent);font-weight:600}
+
 /* verdict badge: colored dot + text in ink */
 .verdict{display:inline-flex;align-items:center;gap:5px;white-space:nowrap;font-size:12px}
 .verdict::before{content:"";width:9px;height:9px;border-radius:50%;background:var(--c);flex:none}
@@ -178,6 +184,7 @@ footer b{color:var(--ink)}
 
     <section class="card" style="margin-top:16px">
       <h2>이번 패치 예상</h2>
+      <div class="notes" id="notes"></div>
       <p class="desc" id="picks-desc"></p>
       <p class="desc" id="picks-age"></p>
       <div class="sub-h">너프 가능성</div>
@@ -541,7 +548,20 @@ function renderTiles(){
   );
 }
 
+// links to the official patch notes: the ones of the chosen patch, and any newer patch that is already announced
+const NEWS = 'https://playeternalreturn.com/posts/news';
+const newer = (a, b) => { const [x, y] = [a, b].map(v => String(v).split('.').map(Number)); return x[0] - y[0] || (x[1] || 0) - (y[1] || 0); };
+function renderNotes(){
+  const box = $('#notes'); box.textContent = '';
+  const all = (Array.isArray(DATA.notes) ? DATA.notes : []).filter(n => n && Number.isSafeInteger(n.id)), latest = DATA.patches[0].key;
+  const link = (href, text, cls) => el('a', { href, target: '_blank', rel: 'noopener', class: cls || null }, text + ' ↗');
+  const url = n => `${NEWS}/${n.id}?hl=ko-KR`;
+  const next = all.filter(n => newer(n.patch, latest) > 0 && n.name.includes('패치노트')).slice(-3);
+  const mine = all.filter(n => n.patch === RESULT.P.key).sort((a, b) => a.name.includes('핫픽스') - b.name.includes('핫픽스') || a.id - b.id);
+  box.append('공식 패치노트', ...next.map(n => link(url(n), `새로 나온 ${n.name}`, 'new')), ...mine.map(n => link(url(n), n.name)), link(`${NEWS}?categoryPath=patchnote&hl=ko-KR`, '전체 목록'));
+}
 function renderPicks(){
+  renderNotes();
   const list = RESULT.elig.slice().sort((a, b) => b.score - a.score);
   const nerf = list.filter(u => u.verdict === 'likely' || u.verdict === 'maybe').slice(0, 8);
   const buff = list.filter(u => u.verdict === 'buff' || u.verdict === 'buffm').reverse().slice(0, 8);
