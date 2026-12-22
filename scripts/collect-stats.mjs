@@ -33,6 +33,7 @@ const KEY = (process.env.ER_API_KEY || '').trim();
 const GAP_MS = Number(process.env.ER_API_GAP_MS ?? 1100);
 
 const DEFAULTS = {
+  seasonLabel: '',       // 정규 시즌 번호 (예: '13'). API의 시즌 이름(Season22)은 정규 시즌 번호와 달라서 직접 적어요
   randomProbesPerRun: 500, // 무작위 표본: 한 번 실행할 때 확인할 게임 번호 수 (번호 1개 = API 1번, 랭크 스쿼드가 아니면 버려요)
   randomWindowHours: 48,   // 무작위 표본: 최근 몇 시간 안의 경기에서 고를지
   seedsPerRun: 120,      // 랭커 표본: 한 번 실행할 때 최근 경기를 살펴볼 상위 랭커 수
@@ -131,8 +132,9 @@ async function writeAtomic(file, text){
   await rename(file + '.tmp', file);
 }
 
-// patch key "22.3" = season.versionMajor (hotfixes = versionMinor are kept inside the same patch).
-// Games may come without versionSeason; then the number in the season name (e.g. "Season22" -> 22) is used.
+// patch key "13.3" = season.versionMajor (hotfixes = versionMinor are kept inside the same patch).
+// Games may come without versionSeason; then seasonLabel from config/collect.json is used
+// (the API's season name, e.g. "Season22", is not the regular season number).
 let SEASON_LABEL = null;
 function patchKey(g){
   const major = pick(g, 'versionMajor');
@@ -203,6 +205,7 @@ function loadConfig(raw){
     .map(t => ({ name: String(t.name), min: Number(t.min) }))
     .sort((a, b) => b.min - a.min);
   if(!c.tiers.length) c.tiers = DEFAULTS.tiers;
+  c.seasonLabel = String(process.env.SEASON_LABEL || c.seasonLabel || '').trim().replace(/[^\w-]/g, '');
   return c;
 }
 
@@ -243,18 +246,22 @@ async function main(){
   }
   if(state.meta.seasonId && state.meta.seasonId !== seasonId){
     log(`시즌이 바뀌었어요 (${state.meta.seasonId} → ${seasonId}). 새 시즌 집계를 시작해요.`);
+    if(cfg.seasonLabel) log(`  config/collect.json의 seasonLabel이 아직 '${cfg.seasonLabel}'이에요. 새 정규 시즌 번호로 바꿔 주세요.`);
     state.patches = {}; state.seedCursor = 0;
   }
   state.meta.seasonId = seasonId;
   if(seasonName) state.meta.seasonName = seasonName;
-  log(`  시즌: ${seasonId}${seasonName ? ' (' + seasonName + ')' : ''}`);
-  const sn = /(\d+)/.exec(String(state.meta.seasonName || ''));
-  SEASON_LABEL = sn ? sn[1] : null;
-  // earlier runs keyed patches as "s43.3" when games had no versionSeason: rename them to "22.3"
+  const nameNum = (/(\d+)/.exec(String(state.meta.seasonName || '')) || [])[1] || null;
+  SEASON_LABEL = cfg.seasonLabel || nameNum;
+  const seasonShown = cfg.seasonLabel ? `정규 시즌 ${cfg.seasonLabel}` : (state.meta.seasonName || null);
+  log(`  시즌: ${seasonId}${seasonName ? ' (' + seasonName + ')' : ''}${cfg.seasonLabel ? ` → 페이지에는 '${seasonShown}', 패치는 ${cfg.seasonLabel}.x로 표시` : ' · config/collect.json에 seasonLabel(정규 시즌 번호)을 적으면 패치 이름이 맞게 나와요'}`);
+  // earlier runs keyed patches as "s43.3" or by the API season name ("22.3"): rename them to "13.3"
   if(SEASON_LABEL){
+    const olds = [`s${seasonId}.`, ...(nameNum && nameNum !== SEASON_LABEL ? [`${nameNum}.`] : [])];
     for(const k of Object.keys(state.patches)){
-      if(!k.startsWith(`s${seasonId}.`)) continue;
-      const nk = `${SEASON_LABEL}.${k.slice(String(seasonId).length + 2)}`;
+      const pre = olds.find(o => k.startsWith(o));
+      if(!pre) continue;
+      const nk = `${SEASON_LABEL}.${k.slice(pre.length)}`;
       const P = state.patches[k];
       for(const f of ['tierSource', 'sources']) P[f] = P[f] || {};
       state.patches[nk] = state.patches[nk] ? mergePatch(state.patches[nk], P) : P;
@@ -548,7 +555,7 @@ async function main(){
   for(const c of [...usedChars].sort((a, b) => a - b)) characters[c] = names[c] || `캐릭터 ${c}`;
 
   const prev = await readJson(OUT, null);
-  const content = { season: { id: seasonId, name: state.meta.seasonName || null }, tiers: tierNames, tierMins: [...cfg.tiers.map(t => t.min), null], characters, weapons: WEAPONS, patches };
+  const content = { season: { id: seasonId, name: seasonShown, apiName: state.meta.seasonName || null }, tiers: tierNames, tierMins: [...cfg.tiers.map(t => t.min), null], characters, weapons: WEAPONS, patches };
   const contentHash = sha(JSON.stringify(content));
   const changed = !prev || prev.contentHash !== contentHash;
   const stats = {
