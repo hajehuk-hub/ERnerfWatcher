@@ -32,7 +32,7 @@ const GAP_MS = Number(process.env.ER_API_GAP_MS ?? 1100);
 
 const DEFAULTS = {
   seasonLabel: '',       // 정규 시즌 번호 (예: '13'). API의 시즌 이름(Season22)은 정규 시즌 번호와 달라서 직접 적어요
-  finishDelayMinutes: 40, // 시작한 지 이만큼 지난 경기까지만 훑어요 (아직 진행 중인 경기는 다음 실행에서)
+  finishDelayMinutes: 30, // 시작한 지 이만큼 지난 경기까지만 훑어요 (아직 진행 중인 경기는 다음 실행에서)
   startHoursBack: 3,     // 처음 시작할 때 몇 시간 전 경기부터 훑을지
   maxBacklogHours: 48,   // 이보다 오래 멈춰 있었으면 밀린 경기를 건너뛰고 최근부터 다시 시작해요
   keepPatches: 4,        // 보관할 패치 수 (오래된 패치부터 지워요)
@@ -142,6 +142,15 @@ function mergePatch(a, b){
   for(const [k, v] of Object.entries(b.agg || {})){ const t = a.agg[k] || (a.agg[k] = [0, 0, 0, 0, 0, 0, 0]); v.forEach((x, i) => t[i] += x); }
   a.games += b.games || 0; a.players += b.players || 0;
   for(const f of ['tierSource', 'sources']) for(const [k, v] of Object.entries(b[f] || {})) a[f][k] = (a[f][k] || 0) + v;
+  if(b.top){
+    if(!a.top) a.top = b.top;
+    else {
+      for(const [k, v] of Object.entries(b.top.agg)){ const t = a.top.agg[k] || (a.top.agg[k] = [0, 0, 0, 0, 0, 0, 0]); v.forEach((x, i) => t[i] += x); }
+      a.top.games += b.top.games; a.top.players += b.top.players;
+      if(b.top.from < a.top.from) a.top.from = b.top.from;
+      if(b.top.to > a.top.to) a.top.to = b.top.to;
+    }
+  }
   if(b.from && (!a.from || b.from < a.from)) a.from = b.from;
   if(b.to && (!a.to || b.to > a.to)) a.to = b.to;
   a.minors = [...new Set([...(a.minors || []), ...(b.minors || [])])].sort((x, y) => x - y);
@@ -330,6 +339,19 @@ async function main(){
     return pts;
   }
 
+  // 4a. IN1000: the RP of the player ranked 1000th right now. Anyone at or above it before a game counts as IN1000.
+  // Only the cut is kept (no names). Early in a season there may be fewer than 1000 ranked players: then there is no cut yet.
+  let topCut = null;
+  try{
+    const list = (await api(`/v1/rank/top/${seasonId}/3`)).topRanks || [];
+    const rp = list.map(r => posNum(r.mmr)).filter(Boolean).sort((a, b) => b - a);
+    if(rp.length >= 1000){ topCut = rp[999]; log(`  IN1000 컷: RP ${topCut}`); }
+    else log(`  IN1000: 순위표에 아직 ${rp.length}명뿐이라 이번엔 따로 세지 않아요`);
+  }catch(e){
+    if(e.fatal) throw e;
+    log(`  IN1000 컷은 이번엔 건너뛰어요 (${e.message})`);
+  }
+
   // 5. counting
   const ensure = pk => {
     const P = state.patches[pk] || (state.patches[pk] = { games: 0, players: 0, from: null, to: null, minors: [], tierSource: {}, sources: {}, agg: {}, seen: '' });
@@ -339,11 +361,11 @@ async function main(){
     return P;
   };
   const added = { all: 0 };
-  let rowsAdded = 0;
+  let rowsAdded = 0, topRows = 0;
   // fallbackMmr: one participant's current RP, used when the API gives no RP for the game
   function addGame(pk, id, rows, fallbackMmr, fallbackSrc, source){
     const P = ensure(pk);
-    let used = 0;
+    let used = 0, usedTop = 0;
     for(const u of rows){
       const ch = Number(u.characterNum), rank = Number(u.gameRank), gain = Number(u.mmrGain);
       if(!(ch > 0) || !(rank > 0) || !Number.isFinite(gain)) continue;
@@ -356,15 +378,22 @@ async function main(){
       P.tierSource[src]++;
       let tier = mmr === null ? cfg.tiers.length : cfg.tiers.findIndex(t => mmr >= t.min);
       if(tier < 0) tier = cfg.tiers.length;
-      const key = `${tier}|${ch}|${w}`;
-      const a = P.agg[key] || (P.agg[key] = [0, 0, 0, 0, 0, 0, 0]);
-      a[0]++;                                         // 판수
-      a[1] += gain;                                   // RP 합
-      a[2] += gain * gain;                            // RP 제곱합 (편차 계산용)
-      if(u.victory === true || Number(u.victory) === 1 || rank === 1) a[3]++; // 1위
-      if(rank <= 3) a[4]++;                           // TOP 3
-      a[5] += rank;                                   // 순위 합
-      if(gain > 0) a[6]++;                            // RP를 얻은 판
+      const vals = [
+        1,                                            // 판수
+        gain,                                         // RP 합
+        gain * gain,                                  // RP 제곱합 (편차 계산용)
+        u.victory === true || Number(u.victory) === 1 || rank === 1 ? 1 : 0, // 1위
+        rank <= 3 ? 1 : 0,                            // TOP 3
+        rank,                                         // 순위 합
+        gain > 0 ? 1 : 0,                             // RP를 얻은 판
+      ];
+      const count = (agg, key) => { const a = agg[key] || (agg[key] = [0, 0, 0, 0, 0, 0, 0]); vals.forEach((x, i) => a[i] += x); };
+      count(P.agg, `${tier}|${ch}|${w}`);
+      if(topCut !== null && src === 'before' && mmr >= topCut){ // 랭커는 원래 티어에도 세고 IN1000에도 따로 세요
+        if(!P.top) P.top = { games: 0, players: 0, from: null, to: null, agg: {} };
+        count(P.top.agg, `${ch}|${w}`);
+        usedTop++;
+      }
       used++;
     }
     if(!used) return 0;
@@ -372,6 +401,12 @@ async function main(){
     P.games++; P.players += used; P.sources[source]++;
     const t = Date.parse(rows[0].startDtm);
     if(t){ const iso = new Date(t).toISOString(); if(!P.from || iso < P.from) P.from = iso; if(!P.to || iso > P.to) P.to = iso; }
+    if(usedTop){
+      const T = P.top, iso = t ? new Date(t).toISOString() : now;
+      T.games++; T.players += usedTop; T.cut = topCut;
+      if(!T.from || iso < T.from) T.from = iso; if(!T.to || iso > T.to) T.to = iso;
+      topRows += usedTop;
+    }
     const minor = pick(rows[0], 'versionMinor');
     if(minor !== undefined && !P.minors.includes(Number(minor))){ P.minors.push(Number(minor)); P.minors.sort((a, b) => a - b); }
     added[source]++; rowsAdded += used;
@@ -485,7 +520,7 @@ async function main(){
   // caught up: empty ids right before the end may be games still running, so look at them again next time
   const next = reason === 'caughtUp' || reason === 'end' ? (lastFound !== null ? Math.max(base, lastFound + 1) : base) : id;
   state.sweep = { next, t: lastT, ranAt: nowMs, retry: retryNext.slice(0, 100) };
-  log(`  번호 ${from}~${id} 훑음: ${checked}개 확인 → 랭크 스쿼드 ${added.all}판 추가 · 다른 모드 ${other} · 없는 번호 ${empty}${dup ? ` · 이미 센 경기 ${dup}` : ''} · 이번에 센 기록 ${rowsAdded}개`);
+  log(`  번호 ${from}~${id} 훑음: ${checked}개 확인 → 랭크 스쿼드 ${added.all}판 추가 · 다른 모드 ${other} · 없는 번호 ${empty}${dup ? ` · 이미 센 경기 ${dup}` : ''} · 이번에 센 기록 ${rowsAdded}개 (IN1000 ${topRows}개)`);
   const behind = lastT ? Math.round((nowMs - lastT) / 60000) : null;
   if(reason === 'time') log(`  시간이 다 돼서 여기까지 저장해요. 다음 실행이 ${next}번부터 이어서 훑어요 (${lastT ? hhmm(lastT) + ' 경기까지 봤어요, ' + behind + '분 전' : ''})`);
   else if(reason !== 'stopped') log(`  밀린 경기 없음: ${lastT ? hhmm(lastT) + '에 시작한 경기까지 다 셌어요' : '새 경기가 없어요'} (그 뒤 경기는 끝난 다음 실행에서 세요)`);
@@ -510,7 +545,10 @@ async function main(){
       usedChars.add(String(ch));
       return [tier, ch, w, ...a];
     }).sort((x, y) => x[0] - y[0] || x[1] - y[1] || x[2] - y[2]);
-    return { key: k, games: p.games, players: p.players, from: p.from, to: p.to, minors: p.minors, sources: p.sources || { all: 0, random: 0, seed: p.games }, tierSource: p.tierSource, rows };
+    // IN1000 rows: same order as rows, but without the tier
+    const top = p.top ? { games: p.top.games, players: p.top.players, from: p.top.from, to: p.top.to, cut: p.top.cut,
+      rows: Object.entries(p.top.agg).map(([key, a]) => [...key.split('|').map(Number), ...a]).sort((x, y) => x[0] - y[0] || x[1] - y[1]) } : null;
+    return { key: k, games: p.games, players: p.players, from: p.from, to: p.to, minors: p.minors, sources: p.sources || { all: 0, random: 0, seed: p.games }, tierSource: p.tierSource, rows, top };
   });
   const characters = {};
   const names = state.meta.names || {};
