@@ -294,6 +294,18 @@ async function main(){
     log(`  캐릭터 이름은 이번엔 건너뛰어요 (${e.message})`);
   }
 
+  // 2b. full roster, so characters nobody picked this patch still show up on the page ("기록 없음")
+  let roster = Array.isArray(state.meta.roster) ? state.meta.roster : null;
+  try{
+    const c = await api('/v2/data/Character');
+    const codes = (Array.isArray(c.data) ? c.data : []).map(r => Number(pick(r, 'code', 'characterNum', 'id'))).filter(n => n > 0);
+    if(codes.length){ roster = [...new Set(codes)].sort((a, b) => a - b); state.meta.roster = roster; }
+    log(`  실험체 목록: ${roster ? roster.length + '명' : '없음'}`);
+  }catch(e){
+    if(e.fatal) throw e;
+    log(`  실험체 목록은 이번엔 건너뛰어요 (${e.message})`);
+  }
+
   // 3. seed players: top ranks (squad)
   const seedMap = new Map();
   const addSeeds = list => { for(const r of list || []){ const nick = pick(r, 'nickname'); const uid = uidOf(r); const id = uid || nick; if(id && !seedMap.has(id)) seedMap.set(id, { uid: uid || null, nickname: nick || null, mmr: posNum(pick(r, 'mmr')) }); } };
@@ -553,10 +565,10 @@ async function main(){
   });
   const characters = {};
   const names = state.meta.names || {};
-  for(const c of [...usedChars].sort((a, b) => a - b)) characters[c] = names[c] || `캐릭터 ${c}`;
+  for(const c of [...new Set([...usedChars, ...(roster || []).map(String)])].sort((a, b) => a - b)) characters[c] = names[c] || `캐릭터 ${c}`;
 
   const prev = await readJson(OUT, null);
-  const content = { season: { id: seasonId, name: seasonShown, apiName: state.meta.seasonName || null }, tiers: tierNames, tierMins: [...cfg.tiers.map(t => t.min), null], characters, weapons: WEAPONS, patches };
+  const content = { season: { id: seasonId, name: seasonShown, apiName: state.meta.seasonName || null }, tiers: tierNames, tierMins: [...cfg.tiers.map(t => t.min), null], roster: roster || null, characters, weapons: WEAPONS, patches };
   const contentHash = sha(JSON.stringify(content));
   const changed = !prev || prev.contentHash !== contentHash;
   const stats = {
