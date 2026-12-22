@@ -2,7 +2,7 @@ name: 랭크 통계 수집
 
 on:
   schedule:
-    - cron: '41 * * * *'          # 1시간마다 (매시 41분). 한 번 도는 데 25~30분, API 1,200~1,600번
+    - cron: '11,41 * * * *'       # 30분마다 (매시 11분·41분). 한 번 도는 데 20분 안팎, API 1,000~1,600번
   workflow_dispatch:              # Actions 탭에서 직접 실행
     inputs:
       games:
