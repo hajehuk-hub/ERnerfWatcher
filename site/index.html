@@ -203,6 +203,7 @@ footer{text-align:center;color:var(--muted);font-size:12px;padding:0 20px 30px}
           <li>게임 번호를 순서대로 전부 확인해서 <b>랭크 스쿼드 경기를 모두</b> 세요. 아직 안 끝났을 수 있는 최근 40분 안의 경기는 다음 수집에서 세요.</li>
           <li>2026년 12월 22일까지 모은 기록에는 상위 랭커 경기를 더 많이 모으던 예전 방식이 섞여 있어요. 그때의 패치는 전체 티어로 보면 미스릴 이상 쪽으로 기울어요.</li>
           <li>티어는 경기 전 RP → 팀 평균 RP → 참가자 한 명의 현재 RP 순서로, 있는 값으로 나눠요. 그래서 경계 근처는 옆 티어로 들어갈 수 있어요.</li>
+          <li>'실험체+무기'로 볼 때 알렉스는 한 판에 무기를 바꿔 가며 쓰기 때문에 무기별로 나누지 않고 하나로 합쳐요.</li>
           <li>팀 게임이라 한 실험체의 성적에 팀원 영향이 섞여 있어요.</li>
           <li>핫픽스(예: 13.3.1)는 같은 패치로 합쳐서 세요. 핫픽스로 바뀐 실험체는 이전 기록이 섞여 있어요.</li>
           <li>실제 밸런스 조정에는 대회 성적, 낮은 티어 통계, 체감, 신규 실험체 같은 다른 이유도 들어가요. 이 점수는 참고용이에요.</li>
@@ -268,9 +269,14 @@ function scale(a, center){
 }
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
+// 한 판에 무기를 여러 개 바꿔 쓰는 실험체: 무기별로 나누지 않고 하나로 합쳐요
+const ALL_WEAPONS = ['알렉스'];
+const mergesWeapons = ch => ALL_WEAPONS.includes(DATA.characters[ch]);
+
 function unitName(ch, w){
   const n = DATA.characters[ch] || `실험체 ${ch}`;
   if(w === undefined) return n;
+  if(w === 'all') return `${n} · 전체 무기`;
   return `${n} · ${w ? (DATA.weapons[w] || `무기 ${w}`) : '무기 미확인'}`;
 }
 
@@ -278,7 +284,8 @@ function unitName(ch, w){
 function aggregate(patch, tiers, unit, tierWeight){
   const m = new Map();
   for(const r of patch.rows){
-    const [tier, ch, w, ...vals] = r;
+    const [tier, ch, w0, ...vals] = r;
+    const w = unit === 'weapon' && mergesWeapons(ch) ? 'all' : w0;
     if(!tiers.has(tier)) continue;
     const f = tierWeight ? tierWeight.get(tier) || 0 : 1;
     const [n, rp, rp2, win, top3, rankSum, plus] = vals.map(v => v * f);
