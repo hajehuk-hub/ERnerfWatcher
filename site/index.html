@@ -182,7 +182,8 @@ footer b{color:var(--ink)}
         <datalist id="rp-list"></datalist>
         <span class="row" id="rp-weapons"></span>
       </div>
-      <div class="sub-h" id="rp-title"></div>
+      <div class="sub-h" id="rp-title" style="margin-bottom:2px"></div>
+      <p class="small muted" id="rp-rec" style="margin:0 0 8px"></p>
       <div class="replays" id="rp-rows"></div>
     </section>
 
@@ -545,7 +546,7 @@ function setupReplays(){
   $('#replays').hidden = false;
   const all = Object.entries(R.wins).flatMap(([k, v]) => { const [ch, w] = k.split('|').map(Number); return v.map(e => ({ ch, w, id: e[0], t: e[1], kills: e[2], fix: e[3], team: Array.isArray(e[4]) ? e[4] : [], same: Number(e[5]) || 1, nick: e[6] })); }).sort((a, b) => b.id - a.id);
   RP.all = all; RP.fix = all.reduce((m, x) => Math.max(m, x.fix), 0);
-  $('#rp-desc').textContent = `${R.patch} 패치에서 IN1000(전체 1000위 안) 랭커가 우승한 최근 경기예요. 게임 ID를 복사해서 게임 안 [프로필 → 대전 기록 → 리플레이]에 넣으면 볼 수 있어요. 같은 실험체가 여러 명인 판은 적혀 있는 팀원으로 우승 팀을 찾으면 돼요. 게임이 업데이트되면 이전 버전 경기는 안 열려요.`;
+  $('#rp-desc').textContent = `${R.patch} 패치에서 IN1000(전체 1000위 안) 랭커가 우승한 최근 경기예요. 실험체와 무기 조합마다 최근 우승 10판까지 보여줘요. 게임 ID를 복사해서 게임 안 [프로필 → 대전 기록 → 리플레이]에 넣으면 볼 수 있어요. 같은 실험체가 여러 명인 판은 적혀 있는 팀원으로 우승 팀을 찾으면 돼요. 게임이 업데이트되면 이전 버전 경기는 안 열려요.`;
   const names = Object.entries(DATA.characters).sort((a, b) => a[1].localeCompare(b[1], 'ko'));
   $('#rp-list').append(...names.map(([, n]) => el('option', { value: n })));
   const norm = s => s.replace(/[\s&·]/g, '').toLowerCase();
@@ -560,13 +561,30 @@ function setupReplays(){
   if(all.length) RP.ch = all[0].ch;
   renderReplays();
 }
+// this patch's whole IN1000 record of the character (the list below only keeps the latest wins)
+function rankerRecord(){
+  const p = DATA.patches.find(x => x.key === DATA.replays.patch), t = { n: 0, win: 0, allN: 0, allWin: 0 };
+  for(const r of p ? p.rows : []){
+    if(r[0] !== TOP) continue;
+    t.allN += r[3]; t.allWin += r[6];
+    if(r[1] === RP.ch && (RP.w === null || r[2] === RP.w)){ t.n += r[3]; t.win += r[6]; }
+  }
+  return t;
+}
+function ago(sec){
+  const m = Math.max(0, Math.round((Date.now() / 1000 - sec) / 60));
+  return m < 60 ? `${m}분 전` : m < 1440 ? `${Math.floor(m / 60)}시간 전` : `${Math.floor(m / 1440)}일 전`;
+}
 function renderReplays(){
+  $('#rp-rec').textContent = '';
   const mine = RP.all.filter(x => x.ch === RP.ch), ws = $('#rp-weapons'), rows = $('#rp-rows');
   ws.textContent = ''; rows.textContent = '';
   if(RP.ch === null){ $('#rp-title').textContent = ''; rows.append(el('p', { class: 'muted small' }, '아직 모은 우승 경기가 없어요. 다음 수집부터 쌓여요.')); return; }
   const weapons = [...new Set(mine.map(x => x.w))];
   if(weapons.length > 1) for(const w of [null, ...weapons]) ws.append(el('button', { type: 'button', class: 'chip' + (RP.w === w ? ' active' : ''), onclick: () => { RP.w = w; renderReplays(); } }, w === null ? '전체 무기' : DATA.weapons[w] || `무기 ${w}`));
   $('#rp-title').textContent = `${TOP_NAME} · ${unitName(RP.ch, RP.w === null ? undefined : RP.w)} 최근 우승판`;
+  const c = rankerRecord();
+  if(c.n) $('#rp-rec').textContent = `이번 패치 ${c.n.toLocaleString('ko-KR')}판 중 우승 ${c.win.toLocaleString('ko-KR')}번 (${pct(c.win / c.n)}) · IN1000 평균 ${pct(c.allWin / c.allN)}${c.n < W.minN ? ' · 아직 판수가 적어서 참고만 해 주세요' : ''}`;
   const list = mine.filter(x => RP.w === null || x.w === RP.w);
   if(!list.length){ rows.append(el('p', { class: 'muted small' }, '이번 패치에 모은 IN1000 우승 경기가 아직 없어요.')); return; }
   for(const x of list){
@@ -575,7 +593,7 @@ function renderReplays(){
     rows.append(el('div', { class: 'replay' }, el('div', {},
       el('div', {}, x.nick ? el('span', { class: 'who' }, x.nick + ' – ') : null, el('span', { class: 'id' }, x.id)),
       x.team.length ? el('div', { class: 'small' }, `팀원: ${x.team.map(c => unitName(c)).join(', ')}`) : null,
-      el('div', { class: 'small muted' }, `${DATA.weapons[x.w] || '무기 미확인'} · ${x.kills}킬${x.same > 1 ? ` · 이 판에 ${unitName(x.ch)} ${x.same}명` : ''} · ${when(new Date(x.t * 1000).toISOString())}${x.fix < RP.fix ? ' · 핫픽스 전 (안 열릴 수 있어요)' : ''}`)), b));
+      el('div', { class: 'small muted' }, `${DATA.weapons[x.w] || '무기 미확인'} · ${x.kills}킬${x.same > 1 ? ` · 이 판에 ${unitName(x.ch)} ${x.same}명` : ''} · ${ago(x.t)} (${when(new Date(x.t * 1000).toISOString())} 시작)${x.fix < RP.fix ? ' · 핫픽스 전 (안 열릴 수 있어요)' : ''}`)), b));
   }
 }
 async function copyText(t){
