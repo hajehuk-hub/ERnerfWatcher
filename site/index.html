@@ -189,7 +189,7 @@ footer{text-align:center;color:var(--muted);font-size:12px;padding:0 20px 30px}
           <li><b>RP</b> = 평균 RP 획득량(또는 RP를 얻은 판 비율). 이번 패치 전체 평균과의 차이를 봐요.</li>
           <li><b>픽률은 RP와 같은 방향일 때만 크게 반영해요.</b> 많이 고르지만 RP는 평균 이하인 실험체는 '인기 캐릭터'일 뿐 너프 대상으로 보지 않고, 적게 고르지만 RP가 높은 실험체는 버프 대상으로 보지 않아요. RP가 평균이면 픽률을 절반만 반영해요.</li>
           <li>각 항목이 이번 패치 실험체들 사이에서 몇 단계(σ) 위인지로 바꿔요. 이때 판수가 적어서 우연히 생길 수 있는 차이(표본 오차)만큼은 빼고 평균 쪽으로 당겨요. 그래서 판수가 적은 실험체는 점수가 50점 근처에 머물러요. 한 항목은 ±3σ까지만 반영해요.</li>
-          <li><b>추세</b> = 직전 패치보다 픽률과 RP가 오른 정도. 두 패치 모두 기록이 충분한 티어만, 티어 비율을 이번 패치에 맞춰서 비교해요. 비교할 기록이 없으면 0으로 봐요.</li>
+          <li><b>추세</b> = 직전 패치보다 픽률과 RP가 오른 정도. 두 패치 모두 기록이 충분한 티어만, 티어 비율을 이번 패치에 맞춰서 비교해요. 비교할 기록이 없는 실험체는 추세를 빼고 나머지 항목으로만 점수를 매겨요.</li>
           <li>비중을 곱해 평균 낸 값을 0~100점으로 바꿔요. 50점이 보통이고, 기준 점수 이상이면 '너프 유력'·'너프 가능', 반대쪽 끝이면 '버프 후보'예요.</li>
         </ol>
         <p><b>한계</b></p>
@@ -198,7 +198,7 @@ footer{text-align:center;color:var(--muted);font-size:12px;padding:0 20px 30px}
           <li>그래서 여러 티어를 한꺼번에 고르면 미스릴 이상 쪽으로 기울어요. '다이아몬드 이상'처럼 범위를 좁히거나 티어를 하나씩 보면 더 정확해요.</li>
           <li>티어는 경기 전 RP → 팀 평균 RP → (랭커 표본) 그 랭커의 RP / (무작위 표본) 참가자 한 명의 현재 RP 순서로, 있는 값으로 나눠요. 그래서 경계 근처는 옆 티어로 들어갈 수 있어요.</li>
           <li>팀 게임이라 한 실험체의 성적에 팀원 영향이 섞여 있어요.</li>
-          <li>핫픽스(예: 10.1.1)는 같은 패치로 합쳐서 세요. 핫픽스로 바뀐 실험체는 이전 기록이 섞여 있어요.</li>
+          <li>핫픽스(예: 13.3.1)는 같은 패치로 합쳐서 세요. 핫픽스로 바뀐 실험체는 이전 기록이 섞여 있어요.</li>
           <li>실제 밸런스 조정에는 대회 성적, 낮은 티어 통계, 체감, 신규 실험체 같은 다른 이유도 들어가요. 이 점수는 참고용이에요.</li>
         </ul>
       </details>
@@ -366,7 +366,6 @@ function compute(){
   const zTR = standardizer(trend, t => t.tr, t => t.vtr, true);
   const trendBy = new Map(trend.map(t => [t.key, t]));
 
-  const wsum = W.pick + W.rp + W.win + W.trend;
   for(const u of all){
     u.zPick = zPick(u); u.zRP = zRP(u); u.zWin = zWin(u);
     const t = trendBy.get(u.key);
@@ -377,7 +376,9 @@ function compute(){
     // and a rarely picked but strong one is not a buff target. (RP 비중이 0이면 픽률을 그대로 써요)
     const up = clamp((u.zRP + 1) / 2, 0, 1), down = clamp((1 - u.zRP) / 2, 0, 1);
     u.pickTerm = W.rp > 0 ? u.zPick * (u.zPick > 0 ? up : down) : u.zPick;
-    const raw = wsum > 0 ? (W.pick * u.pickTerm + W.rp * u.zRP + W.win * u.zWin + W.trend * u.zTrend) / wsum : 0;
+    // a unit without previous-patch data doesn't count the trend weight at all (instead of a 0 that drags the score to 50)
+    const wsum = W.pick + W.rp + W.win + (u.hasTrend ? W.trend : 0);
+    const raw = wsum > 0 ? (W.pick * u.pickTerm + W.rp * u.zRP + W.win * u.zWin + (u.hasTrend ? W.trend * u.zTrend : 0)) / wsum : 0;
     u.score = Math.round(100 / (1 + Math.exp(-2 * raw)));
     u.verdict = u.n < minN ? 'thin' : u.score >= W.likely ? 'likely' : u.score >= W.maybe ? 'maybe' : u.score <= 100 - W.likely ? 'buff' : 'hold';
     u.name = unitName(u.ch, u.w);
