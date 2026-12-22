@@ -1,0 +1,75 @@
+name: 랭크 통계 수집
+
+on:
+  schedule:
+    - cron: '41 */6 * * *'        # 6시간마다 (UTC 기준). 한 번에 API 1,200~1,600번, 25~30분쯤 걸려요
+  workflow_dispatch:              # Actions 탭에서 직접 실행
+    inputs:
+      games:
+        description: '이번에 새로 받을 랭커 표본 경기 수 (비워 두면 config/collect.json 값)'
+        required: false
+        default: ''
+  push:                           # 페이지를 바꿔 올리면 수집 없이 페이지만 다시 배포해요
+    branches: [main]
+    paths:
+      - 'site/index.html'
+      - '.github/workflows/collect-stats.yml'
+
+concurrency:
+  group: collect-stats
+  cancel-in-progress: false
+
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: 랭크 경기 모으기 (API 키는 저장소 Secret에서만 읽어요)
+        if: github.event_name != 'push'
+        env:
+          ER_API_KEY: ${{ secrets.ER_API_KEY }}
+          GAMES_PER_RUN: ${{ inputs.games }}
+        run: node scripts/collect-stats.mjs
+
+      - name: 바뀐 데이터 저장
+        run: |
+          mkdir -p site/data store
+          git add -A site/data store
+          if git diff --cached --quiet; then
+            echo "바뀐 데이터 없음"
+          else
+            git config user.name "github-actions[bot]"
+            git config user.email "41898499+github-actions[bot]@users.noreply.github.com"
+            git commit -m "랭크 통계 업데이트"
+            git pull --rebase
+            git push
+          fi
+
+      - name: Pages 설정 확인
+        uses: actions/configure-pages@v5
+
+      - name: 공개할 파일 묶기 (site 폴더만)
+        uses: actions/upload-pages-artifact@v4
+        with:
+          path: site
+
+  deploy:
+    needs: collect
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
