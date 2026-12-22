@@ -71,6 +71,9 @@ label{cursor:pointer;user-select:none}
 .replays{display:grid;align-items:start;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:8px}
 .replay{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;border:1px solid var(--line);border-radius:9px;padding:8px 12px}
 .replay .id{font-weight:600;font-variant-numeric:tabular-nums;user-select:all}
+.replay .head{display:flex;align-items:center;gap:8px;margin-bottom:2px}
+.replay .tk{font-size:12px;color:var(--accent);background:var(--accent-soft);border-radius:6px;padding:1px 8px;white-space:nowrap}
+.replay .tk b{font-variant-numeric:tabular-nums}
 .replay .kda span{display:inline-block;margin-right:10px;color:var(--muted)}
 .replay .kda b{color:var(--ink);font-variant-numeric:tabular-nums}
 .replay .who{font-weight:600}
@@ -626,12 +629,12 @@ function renderFeed(rows){
   for(const [id, list] of games){
     const x = list[0], ours = new Set(list.map(p => p.ch)), rest = x.team.filter(m => !ours.has(m.ch)), known = rest.filter(m => isNum(m.kda[1])), names = rest.filter(m => !isNum(m.kda[1])), all = [...list, ...known], tk = list.map(p => p.kda[0]).find(isNum);
     rows.append(replayCard(id,
-      el('div', { class: 'id' }, id),
+      el('div', { class: 'head' }, el('span', { class: 'id' }, id), isNum(tk) ? el('span', { class: 'tk', title: '팀 전체 킬' }, 'TK ', el('b', {}, tk)) : null),
       list.map(p => el('div', { class: 'small kda' }, el('button', { type: 'button', class: 'linkish', onclick: () => showReplaysOf(p.ch) }, unitName(p.ch)), ` ${DATA.weapons[p.w] || ''} `, kdaEl(p, 1), p.nick ? p.nick : null, p.same > 1 ? el('span', {}, `이 판에 ${p.same}명`) : null)),
       known.map(m => el('div', { class: 'small kda' }, el('b', {}, unitName(m.ch)), ` ${DATA.weapons[m.w] || ''} `, kdaEl(m, 1))),
       names.length ? el('div', { class: 'small' }, `팀원: ${names.map(m => unitName(m.ch)).join(', ')}`) : null,
       all.some(p => p.gear.length) ? el('details', {}, el('summary', {}, '템 보기'), all.map(p => p.gear.length ? el('div', {}, all.length > 1 ? el('div', { class: 'small muted' }, unitName(p.ch)) : null, gearEl(p)) : null)) : null,
-      el('div', { class: 'small muted' }, `${isNum(tk) ? `팀 ${tk}킬 · ` : ''}${startedText(x)}`)));
+      el('div', { class: 'small muted' }, startedText(x))));
   }
 }
 function renderReplays(){
