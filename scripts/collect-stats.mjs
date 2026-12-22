@@ -400,7 +400,9 @@ async function main(){
         usedTop++;
         if(vals[3] && cfg.replaysPerPick){ // 우승 경기: 게임 ID가 곧 리플레이 코드예요
           const W = P.wins || (P.wins = {}), list = W[`${ch}|${w}`] || (W[`${ch}|${w}`] = []);
-          const e = [id, Math.floor((Date.parse(u.startDtm) || 0) / 1000), Number(u.playerKill) || 0, Number(pick(u, 'versionMinor')) || 0,
+          const e = [id, Math.floor((Date.parse(u.startDtm) || 0) / 1000), 
+            ['teamKill', 'playerKill', 'playerDeaths', 'playerAssistant'].map(f => pick(u, f) === undefined ? null : Number(u[f])), // TK, K, D, A
+            Number(pick(u, 'versionMinor')) || 0,
             // 같은 실험체가 여러 팀에 있어도 우승 팀을 찾을 수 있게 팀원 실험체를 같이 적어요
             rows.filter(m => m !== u && Number(m.teamNumber) > 0 && Number(m.teamNumber) === Number(u.teamNumber)).map(m => Number(m.characterNum)).filter(n => n > 0).slice(0, 3),
             rows.filter(m => Number(m.characterNum) === ch).length]; // 이 경기에서 같은 실험체를 고른 사람 수
@@ -579,7 +581,7 @@ async function main(){
 
   const prev = await readJson(OUT, null);
   const content = { season: { id: seasonId, name: seasonShown, apiName: state.meta.seasonName || null }, tiers: tierNames, tierMins: [...cfg.tiers.map(t => t.min), null], roster: roster || null, characters, weapons: WEAPONS, patches,
-    replays: cfg.replaysPerPick && newest ? { patch: newest, fields: ['gameId', 'startSec', 'kills', 'hotfix', 'teammates', 'sameCharacter', 'nickname'], wins: state.patches[newest].wins || {} } : null };
+    replays: cfg.replaysPerPick && newest ? { patch: newest, fields: ['gameId', 'startSec', 'tk_k_d_a', 'hotfix', 'teammates', 'sameCharacter', 'nickname'], wins: state.patches[newest].wins || {} } : null };
   const contentHash = sha(JSON.stringify(content));
   const changed = !prev || prev.contentHash !== contentHash;
   const stats = {
