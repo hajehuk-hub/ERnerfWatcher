@@ -1,7 +1,7 @@
 {
   "_설명": "수집 설정이에요. 숫자만 바꿔서 올리면 다음 실행부터 반영돼요. 자세한 뜻은 README의 '수집 설정' 표를 보세요.",
   "seasonLabel": "13",
-  "finishDelayMinutes": 40,
+  "finishDelayMinutes": 30,
   "startHoursBack": 3,
   "maxBacklogHours": 48,
   "keepPatches": 4,
