@@ -61,7 +61,8 @@ label{cursor:pointer;user-select:none}
 .pick .top{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
 .pick .name{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .pick .score{font-size:20px;font-weight:600}
-.pick .why{color:var(--muted);font-size:12px;margin-top:4px}
+.pick .stats{display:grid;grid-template-columns:auto auto 1fr;gap:1px 8px;margin-top:6px;font-size:12px;color:var(--muted)}
+.pick .stats b{color:var(--ink);font-variant-numeric:tabular-nums;text-align:right}
 .meter{height:6px;border-radius:999px;margin-top:8px;overflow:hidden}
 .meter > i{display:block;height:100%;border-radius:999px}
 .sub-h{font-size:13px;font-weight:600;margin:14px 0 8px}
@@ -406,7 +407,7 @@ function measures(agg){
 // The spread first loses the part that is only sampling noise; then each unit's distance is pulled toward the
 // center by its own noise (few games -> pulled more). So a character can't look extreme just because it has few games.
 function standardizer(items, x, noise, centerAtMedian){
-  if(!items.length) return () => 0;
+  if(!items.length) return Object.assign(() => 0, { raw: () => 0 });
   const xs = items.map(x);
   const c = centerAtMedian ? median(xs) : 0;
   const sc = scale(xs, c);
@@ -414,7 +415,9 @@ function standardizer(items, x, noise, centerAtMedian){
   const meanNoise = items.reduce((s, u) => s + noise(u), 0) / items.length;
   const signal = Math.max(total - meanNoise, total * 0.1);
   const sd = Math.sqrt(signal);
-  return u => clamp((x(u) - c) * (signal / (signal + noise(u))) / sd, -3, 3);
+  const z = u => clamp((x(u) - c) * (signal / (signal + noise(u))) / sd, -3, 3);
+  z.raw = u => (x(u) - c) / sc;   // plain distance, in units of the whole visible spread (only for the wording on the cards)
+  return z;
 }
 
 function compute(){
@@ -466,7 +469,7 @@ function compute(){
   const trendBy = new Map(trend.map(t => [t.key, t]));
 
   for(const u of all){
-    u.zPick = zPick(u); u.zRP = zRP(u); u.zWin = zWin(u);
+    u.zPick = zPick(u); u.zRP = zRP(u); u.zWin = zWin(u); u.rawRP = zRP.raw(u); u.rawWin = zWin.raw(u);
     const t = trendBy.get(u.key);
     u.zTrend = t ? clamp((zTP(t) + zTR(t)) / 2, -3, 3) : 0;
     u.hasTrend = !!t;
@@ -505,20 +508,17 @@ function compute(){
 // ---------- render ----------
 function vColor(v){ return C[v]; }
 function verdictEl(v){ return el('span', { class: 'verdict', style: `--c:${vColor(v)}` }, VERDICT[v]); }
-function why(u){
-  if(u.hot || u.gem){
-    const t = u.hasTrend && W.trend > 0 && Math.abs(u.zTrend) >= 0.4 ? (u.zTrend > 0 ? ' · 상승세' : ' · 하락세') : '';
-    return `픽률 ${u.hot ? '높음' : '낮음'} · ${RESULT.metric === 'plus' ? 'RP 획득률' : 'RP'} ${Math.abs(u.zRP) >= 1 ? '' : '약간 '}${u.hot ? '낮음' : '높음'}${t}`;
-  }
-  // the factors that push this score up (or down for low scores), strongest first
-  const up = u.score >= 50, plus = RESULT.metric === 'plus';
-  const f = [['픽률', u.pickTerm, W.pick], [plus ? 'RP 획득률' : 'RP', u.rpTerm, W.rp], ['1위 비율', u.zWin, W.win]];
-  if(u.hasTrend) f.push(['추세', u.zTrend, W.trend]);
-  const parts = f.filter(([, z, w]) => w > 0 && (up ? z >= 0.4 : z <= -0.4))
-    .sort((a, b) => Math.abs(b[1] * b[2]) - Math.abs(a[1] * a[2]))
-    .map(([n, z]) => n === '추세' ? (z > 0 ? (Math.abs(z) >= 1 ? '뚜렷한 상승세' : '상승세') : (Math.abs(z) >= 1 ? '뚜렷한 하락세' : '하락세'))
-      : `${n} ${Math.abs(z) >= 1 ? '' : '약간 '}${z > 0 ? '높음' : '낮음'}`);
-  return parts.join(' · ') || '평균 수준';
+// the numbers behind a score, always all of them: value + how it compares with the other characters
+// (few games and far from the average, but pulled back to it for that reason = we can't tell yet)
+const FEW = 200;
+const level = (z, raw = 0, n = Infinity) => Math.abs(z) < 0.4 ? (n < FEW && Math.abs(raw) >= 0.6 ? '판수 적어 불확실' : '평균 수준') : (Math.abs(z) >= 1 ? '' : '약간 ') + (z > 0 ? '높음' : '낮음');
+function statsEl(u){
+  const plus = RESULT.metric === 'plus', row = (k, v, note) => [el('span', {}, k), el('b', {}, v), el('span', {}, note)];
+  return el('div', { class: 'stats' },
+    row('픽률', pct(u.pick, 2), level(u.zPick)),
+    plus ? row('RP 획득률', pct(u.plusRate), level(u.zRP, u.rawRP, u.n)) : row('RP', signed(u.avgRP), level(u.zRP, u.rawRP, u.n)),
+    W.win > 0 ? row('1위', pct(u.winRate), level(u.zWin, u.rawWin, u.n)) : null,
+    u.hasTrend && W.trend > 0 ? row('추세', Math.abs(u.zTrend) < 0.4 ? '비슷' : u.zTrend > 0 ? '상승' : '하락', '직전 패치보다') : null);
 }
 
 function renderTiles(){
@@ -543,11 +543,11 @@ function renderPicks(){
   const nerf = list.filter(u => u.verdict === 'likely' || u.verdict === 'maybe').slice(0, 8);
   const buff = list.filter(u => u.verdict === 'buff' || u.verdict === 'buffm').reverse().slice(0, 8);
   const hot = list.filter(u => u.hot).sort((a, b) => a.zRP - b.zRP).slice(0, 8);
-  $('#picks-desc').textContent = `${RESULT.P.key} 패치 기록으로 계산했어요. 점수가 높을수록 다음 패치에서 너프될 가능성이 높다고 봐요.`;
+  $('#picks-desc').textContent = `${RESULT.P.key} 패치 기록으로 계산했어요. 점수가 높을수록 다음 패치에서 너프될 가능성이 높다고 봐요. 지금 고른 범위의 평균은 픽률 ${fmt(100 / RESULT.U, 2)}%, ${RESULT.metric === 'plus' ? `RP 획득률 ${pct(RESULT.aP.plusRate)}` : `RP ${signed(RESULT.aP.mu)}`}예요.`;
   const card = u => el('div', { class: 'pick', title: '표에서 보기', onclick: () => focusRow(u.key) },
     el('div', { class: 'top' }, el('span', { class: 'name' }, u.name), el('span', { class: 'score' }, u.score)),
     verdictEl(u.verdict),
-    el('div', { class: 'why' }, why(u)),
+    statsEl(u),
     el('div', { class: 'meter', style: 'background:#eef0f3' }, el('i', { style: `width:${u.score}%;background:${vColor(u.verdict)}` })),
   );
   const a = $('#picks-nerf'); a.textContent = '';
