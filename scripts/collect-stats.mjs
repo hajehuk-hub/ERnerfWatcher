@@ -70,7 +70,7 @@ if(!KEY) fail('ER_API_KEY 환경변수가 비어 있어요. GitHub에서는 저�
 
 // ---------- API ----------
 class ApiError extends Error {
-  constructor(msg, { fatal = false, code = null } = {}){ super(msg); this.fatal = fatal; this.code = code; }
+  constructor(msg, { fatal = false, code = null, detail = '' } = {}){ super(msg); this.fatal = fatal; this.code = code; this.detail = detail || msg; }
 }
 let lastCall = 0, calls = 0;
 async function api(p){
@@ -95,13 +95,13 @@ async function api(p){
     if(res.status === 401) throw new ApiError(`${p}: HTTP 401 — API 키가 틀렸어요`, { fatal: true });
     if(res.status === 403 || res.status === 429) throw new ApiError(`${p}: HTTP ${res.status} — 키가 틀렸거나 요청이 너무 많아요`, { fatal: true });
     if(res.status >= 500) throw new ApiError(`${p}: HTTP ${res.status} — API 서버 오류`, { fatal: true });
-    if(!res.ok) throw new ApiError(`${p}: HTTP ${res.status}`, { code: res.status });
+    if(!res.ok) throw new ApiError(`${p}: HTTP ${res.status}`, { code: res.status, detail: `HTTP ${res.status}` });
     const body = await res.json();
     // 오류도 HTTP 200으로 오고 code만 다를 수 있어요
     const code = body && body.code !== undefined ? Number(body.code) : 200;
     if(code === 429 && attempt < 3){ await sleep(3000 * (attempt + 1)); continue; }
     if(code === 401 || code === 403 || code === 429) throw new ApiError(`${p}: code ${code} ${String(body.message || '').slice(0, 80)}`, { fatal: true, code });
-    if(code !== 200) throw new ApiError(`${p}: code ${code} ${String(body.message || '').slice(0, 80)}`, { code });
+    if(code !== 200) throw new ApiError(`${p}: code ${code} ${String(body.message || '').slice(0, 80)}`, { code, detail: `code ${code} ${String(body.message || '').slice(0, 80)}`.trim() });
     return body;
   }
 }
@@ -109,6 +109,11 @@ async function api(p){
 // ---------- helpers ----------
 const pick = (o, ...ks) => { for(const k of ks) if(o && o[k] !== undefined && o[k] !== null && o[k] !== '') return o[k]; return undefined; };
 const posNum = v => { const n = Number(v); return Number.isFinite(n) && n > 0 ? n : null; };
+// the user id field has been renamed before (userNum -> uid), so accept the likely names
+const UID_KEYS = ['uid', 'userUid', 'userId', 'userNum'];
+const uidOf = o => (o && typeof o === 'object' && !Array.isArray(o)) ? pick(o, ...UID_KEYS) : undefined;
+const uidFromLookup = u => uidOf(u && pick(u, 'user', 'userInfo', 'data')) || uidOf(u);
+const fieldsOf = o => (o && typeof o === 'object') ? Object.keys(o).slice(0, 25).join(', ') : String(typeof o);
 async function readJson(p, fallback){
   try{ return JSON.parse(await readFile(p, 'utf8')); }
   catch(e){ if(e.code === 'ENOENT') return fallback; throw new Error(`${path.relative(ROOT, p)}를 읽지 못했어요: ${e.message}`); }
@@ -251,259 +256,4 @@ async function main(){
       log(`  캐릭터 이름: ${Object.keys(names).length}개 새로 받음`);
     } else log('  캐릭터 이름: 그대로');
   }catch(e){
-    if(e.fatal) throw e;
-    log(`  캐릭터 이름은 이번엔 건너뛰어요 (${e.message})`);
-  }
-
-  // 3. seed players: top ranks (squad)
-  const seedMap = new Map();
-  const addSeeds = list => { for(const r of list || []){ const nick = pick(r, 'nickname'); const uid = pick(r, 'uid'); const id = uid || nick; if(id && !seedMap.has(id)) seedMap.set(id, { uid: uid || null, nickname: nick || null, mmr: posNum(pick(r, 'mmr')) }); } };
-  addSeeds((await api(`/v1/rank/top/${seasonId}/3`)).topRanks);
-  for(const sv of cfg.seedServers){
-    try{ addSeeds((await api(`/v1/rank/top/${seasonId}/3/${sv}`)).topRanks); }
-    catch(e){ if(e.fatal) throw e; log(`  서버 ${sv} 랭커 목록은 건너뛰어요 (${e.message})`); }
-  }
-  const seeds = [...seedMap.values()];
-  if(!seeds.length) throw new Error('상위 랭커 목록이 비어 있어요');
-  const start = (state.seedCursor || 0) % seeds.length;
-  const batch = [];
-  for(let i = 0; i < Math.min(cfg.seedsPerRun, seeds.length); i++) batch.push(seeds[(start + i) % seeds.length]);
-  state.seedCursor = (start + batch.length) % seeds.length;
-  log(`  상위 랭커 ${seeds.length}명 중 ${start + 1}번째부터 ${batch.length}명을 살펴봐요`);
-
-  // seen sets, decoded once
-  const seen = {};
-  for(const [k, p] of Object.entries(state.patches)) seen[k] = decodeIds(p.seen);
-  const isSeen = (pk, id) => !!(seen[pk] && seen[pk].has(id));
-  const seenAny = id => Object.values(seen).some(set => set.has(id));
-  const rankedSquad = g => g && Number(g.matchingMode) === 3 && Number(g.matchingTeamMode) === 3 && Number(g.seasonId) === seasonId;
-
-  // 4. recent games of each seed -> candidate ranked squad games, plus (game id, start time) pairs for the id clock
-  const cands = new Map(), clockPts = [];
-  let seedFail = 0, seedDone = 0, stopReason = null; // stopReason: 키 오류·요청 과다 등으로 중간에 멈춘 이유
-  for(const s of batch){
-    if(timeUp()) { log('  시간이 다 돼서 랭커 살펴보기를 멈춰요'); break; }
-    try{
-      let uid = s.uid;
-      if(!uid){
-        const u = await api(`/v1/user/nickname?query=${encodeURIComponent(s.nickname)}`);
-        uid = u && u.user && u.user.uid;
-        if(!uid) throw new Error('uid 없음');
-      }
-      let next = null;
-      for(let page = 0; page < cfg.pagesPerSeed; page++){
-        const q = next != null ? `?next=${encodeURIComponent(next)}` : '';
-        const r = await api(`/v1/user/games/uid/${encodeURIComponent(uid)}${q}`);
-        for(const g of r.userGames || []){
-          const id = Number(g.gameId), t = Date.parse(g.startDtm) || 0;
-          if(Number.isSafeInteger(id) && t) clockPts.push({ id, t }); // every mode counts for the clock
-          if(!rankedSquad(g)) continue; // 랭크 스쿼드만
-          const pk = patchKey(g);
-          if(!pk || !Number.isSafeInteger(id) || cands.has(id) || isSeen(pk, id)) continue;
-          cands.set(id, { id, pk, t, seedMmr: s.mmr });
-        }
-        next = r.next;
-        if(next === undefined || next === null || next === '') break;
-      }
-      seedDone++;
-    }catch(e){
-      if(e.fatal){ stopReason = e.message; break; }
-      seedFail++; // 닉네임이 바뀌었거나 기록이 없는 랭커는 건너뛰어요
-    }
-  }
-  log(`  랭커 ${seedDone}명 확인${seedFail ? ` · ${seedFail}명 건너뜀` : ''} · 아직 안 센 랭크 경기 ${cands.size}판 발견`);
-
-  // keep only the newest patches
-  const allPatches = [...new Set([...Object.keys(state.patches), ...[...cands.values()].map(c => c.pk)])].sort(comparePatch);
-  const keep = new Set(allPatches.slice(0, cfg.keepPatches));
-  const newest = allPatches[0];
-  const patchOk = pk => keep.has(pk) || !newest || comparePatch(pk, newest) < 0;
-
-  // 5. counting
-  const ensure = pk => {
-    const P = state.patches[pk] || (state.patches[pk] = { games: 0, players: 0, from: null, to: null, minors: [], tierSource: {}, sources: {}, agg: {}, seen: '' });
-    P.tierSource = { before: 0, avg: 0, seed: 0, lobby: 0, none: 0, ...P.tierSource };
-    P.sources = { random: 0, seed: 0, ...P.sources };
-    if(!seen[pk]) seen[pk] = new Set();
-    return P;
-  };
-  const added = { random: 0, seed: 0 };
-  let rowsAdded = 0;
-  // fallbackMmr: the seed player's RP (seed games) or one participant's current RP (random games)
-  function addGame(pk, id, rows, fallbackMmr, fallbackSrc, source){
-    const P = ensure(pk);
-    let used = 0;
-    for(const u of rows){
-      const ch = Number(u.characterNum), rank = Number(u.gameRank), gain = Number(u.mmrGain);
-      if(!(ch > 0) || !(rank > 0) || !Number.isFinite(gain)) continue;
-      const w = Number(u.bestWeapon) || 0;
-      // tier: RP before the game (only some keys get it) -> team average RP -> fallback
-      let mmr = posNum(u.mmrBefore), src = 'before';
-      if(mmr === null){ mmr = posNum(u.mmrAvg); src = 'avg'; }
-      if(mmr === null){ mmr = posNum(fallbackMmr); src = fallbackSrc; }
-      if(mmr === null) src = 'none';
-      P.tierSource[src]++;
-      let tier = mmr === null ? cfg.tiers.length : cfg.tiers.findIndex(t => mmr >= t.min);
-      if(tier < 0) tier = cfg.tiers.length;
-      const key = `${tier}|${ch}|${w}`;
-      const a = P.agg[key] || (P.agg[key] = [0, 0, 0, 0, 0, 0, 0]);
-      a[0]++;                                         // 판수
-      a[1] += gain;                                   // RP 합
-      a[2] += gain * gain;                            // RP 제곱합 (편차 계산용)
-      if(u.victory === true || Number(u.victory) === 1 || rank === 1) a[3]++; // 1위
-      if(rank <= 3) a[4]++;                           // TOP 3
-      a[5] += rank;                                   // 순위 합
-      if(gain > 0) a[6]++;                            // RP를 얻은 판
-      used++;
-    }
-    if(!used) return 0;
-    seen[pk].add(id);
-    P.games++; P.players += used; P.sources[source]++;
-    const t = Date.parse(rows[0].startDtm);
-    if(t){ const iso = new Date(t).toISOString(); if(!P.from || iso < P.from) P.from = iso; if(!P.to || iso > P.to) P.to = iso; }
-    const minor = pick(rows[0], 'versionMinor');
-    if(minor !== undefined && !P.minors.includes(Number(minor))){ P.minors.push(Number(minor)); P.minors.sort((a, b) => a - b); }
-    added[source]++; rowsAdded += used;
-    return used;
-  }
-
-  // a random game has no seed player, so when the API hides both mmrBefore and mmrAvg,
-  // look up the current RP of one participant (nickname -> uid -> rank). Matchmaking keeps lobbies close in RP.
-  const mmrCache = new Map();
-  async function lobbyMmr(rows){
-    const nicks = [...new Set(rows.map(r => pick(r, 'nickname')).filter(Boolean))];
-    for(let tries = 0; tries < 2 && nicks.length; tries++){
-      const nick = nicks.splice(Math.floor(Math.random() * nicks.length), 1)[0];
-      if(mmrCache.has(nick)){ const m = mmrCache.get(nick); if(m) return m; continue; }
-      try{
-        const u = await api(`/v1/user/nickname?query=${encodeURIComponent(nick)}`);
-        const uid = u && u.user && u.user.uid;
-        let m = null;
-        if(uid){
-          const rk = await api(`/v1/rank/uid/${encodeURIComponent(uid)}/${seasonId}/3`);
-          m = posNum(pick(rk && rk.userRank, 'mmr'));
-        }
-        mmrCache.set(nick, m);
-        if(m) return m;
-      }catch(e){
-        if(e.fatal) throw e;
-        mmrCache.set(nick, null);
-      }
-    }
-    return null;
-  }
-
-  // 5a. random sample: random game ids from the last randomWindowHours
-  const clock = idClock(clockPts);
-  let probes = 0, hitOther = 0, miss = 0, lookups = 0;
-  if(!stopReason && cfg.randomProbesPerRun > 0){
-    if(!clock) log('  무작위 표본: 게임 번호가 시간 순서로 늘어나는지 확인하지 못해서 이번엔 건너뛰어요');
-    else {
-      const hi = clock.maxId;
-      const lo = Math.max(1, Math.min(hi - 1, clock.idAt(Date.now() - cfg.randomWindowHours * 3600e3)));
-      const tried = new Set();
-      for(let guard = 0; probes < cfg.randomProbesPerRun && guard < cfg.randomProbesPerRun * 20; guard++){
-        if(timeUp()) { log('  시간이 다 돼서 무작위 표본을 멈춰요'); break; }
-        const id = lo + Math.floor(Math.random() * (hi - lo + 1));
-        if(tried.has(id)) continue;
-        tried.add(id);
-        if(seenAny(id)) continue;
-        probes++;
-        let rows;
-        try{ rows = (await api(`/v1/games/${id}`)).userGames || []; }
-        catch(e){
-          if(e.fatal){ stopReason = e.message; break; }
-          miss++; continue; // 없는 번호, 아직 진행 중인 경기 등
-        }
-        if(!rows.length){ miss++; continue; }
-        if(!rankedSquad(rows[0])){ hitOther++; continue; }
-        const pk = patchKey(rows[0]);
-        if(!pk || !patchOk(pk) || isSeen(pk, id)){ hitOther++; continue; }
-        rows = rows.filter(rankedSquad);
-        let lob = null;
-        if(rows.every(u => posNum(u.mmrBefore) === null && posNum(u.mmrAvg) === null)){
-          try{ lob = await lobbyMmr(rows); lookups++; }
-          catch(e){ stopReason = e.message; break; }
-        }
-        if(!addGame(pk, id, rows, lob, 'lobby', 'random')) miss++;
-      }
-      log(`  무작위 표본: 게임 번호 ${probes}개 확인 → 랭크 스쿼드 ${added.random}판 추가 · 다른 모드/지난 패치 ${hitOther} · 없는 번호 ${miss}${lookups ? ` · 티어 확인용 조회 ${lookups}판` : ''}`);
-    }
-  }
-
-  // 5b. seed sample: newest games first. If an older patch still has few games (e.g. right after the
-  //     first setup), up to 30% goes to it, so the page has something to compare the current patch with.
-  const sorted = [...cands.values()].filter(c => keep.has(c.pk)).sort((a, b) => comparePatch(a.pk, b.pk) || b.t - a.t);
-  const fresh = sorted.filter(c => c.pk === newest);
-  const older = sorted.filter(c => c.pk !== newest && ((state.patches[c.pk] || {}).games || 0) < cfg.prevPatchTarget);
-  const olderTake = Math.min(older.length, Math.floor(cfg.gamesPerRun * 0.3));
-  const freshTake = Math.min(fresh.length, cfg.gamesPerRun - olderTake);
-  const queue = [...fresh.slice(0, freshTake), ...older.slice(0, cfg.gamesPerRun - freshTake)];
-  let gameFail = 0;
-  for(const c of stopReason ? [] : queue){
-    if(timeUp()) { log('  시간이 다 돼서 랭커 경기 받기를 멈춰요'); break; }
-    if(isSeen(c.pk, c.id)) continue; // 무작위 표본에서 이미 셈
-    let rows;
-    try{
-      const r = await api(`/v1/games/${c.id}`);
-      rows = (r.userGames || []).filter(rankedSquad);
-    }catch(e){
-      if(e.fatal){ stopReason = e.message; break; }
-      gameFail++; continue;
-    }
-    if(!rows.length || !addGame(c.pk, c.id, rows, c.seedMmr, 'seed', 'seed')) gameFail++;
-  }
-  log(`  랭커 표본: 새 경기 ${added.seed}판 추가${gameFail ? ` · ${gameFail}판 실패` : ''} · 이번에 센 기록 ${rowsAdded}개`);
-
-  const gamesAdded = added.random + added.seed;
-  // stopped by a key/limit error: keep what was counted so far, fail only if nothing was counted
-  if(stopReason && !gamesAdded) throw new Error(stopReason);
-  if(stopReason) log(`  경고: 중간에 멈췄어요 (${stopReason}). 그때까지 센 ${gamesAdded}판은 저장해요.`);
-
-  // drop old patches
-  const finalKeep = new Set(Object.keys(state.patches).sort(comparePatch).slice(0, cfg.keepPatches));
-  for(const k of Object.keys(state.patches)) if(!finalKeep.has(k)) delete state.patches[k];
-  for(const [k, p] of Object.entries(state.patches)) p.seen = encodeIds(seen[k] || new Set());
-
-  // 6. public stats file (no seen ids, no seed names)
-  const order = Object.keys(state.patches).sort(comparePatch);
-  const usedChars = new Set();
-  const patches = order.map(k => {
-    const p = state.patches[k];
-    const rows = Object.entries(p.agg).map(([key, a]) => {
-      const [tier, ch, w] = key.split('|').map(Number);
-      usedChars.add(String(ch));
-      return [tier, ch, w, ...a];
-    }).sort((x, y) => x[0] - y[0] || x[1] - y[1] || x[2] - y[2]);
-    return { key: k, games: p.games, players: p.players, from: p.from, to: p.to, minors: p.minors, sources: p.sources || { random: 0, seed: p.games }, tierSource: p.tierSource, rows };
-  });
-  const characters = {};
-  const names = state.meta.names || {};
-  for(const c of [...usedChars].sort((a, b) => a - b)) characters[c] = names[c] || `캐릭터 ${c}`;
-
-  const prev = await readJson(OUT, null);
-  const content = { season: { id: seasonId, name: state.meta.seasonName || null }, tiers: tierNames, tierMins: [...cfg.tiers.map(t => t.min), null], characters, weapons: WEAPONS, patches };
-  const contentHash = sha(JSON.stringify(content));
-  const changed = !prev || prev.contentHash !== contentHash;
-  const stats = {
-    format: 'er-nerf-watch', version: VERSION,
-    updatedAt: changed ? now : prev.updatedAt,
-    checkedAt: now,
-    contentHash,
-    rowFields: ['tier', 'character', 'weapon', 'games', 'rpSum', 'rpSqSum', 'wins', 'top3', 'rankSum', 'rpPlus'],
-    sample: '최근 랭크 스쿼드 경기(무작위 + 상위 랭커 경기)의 참가자 전원',
-    ...content,
-  };
-
-  state.updatedAt = now;
-  await writeAtomic(STATE, JSON.stringify(state));
-  const json = JSON.stringify(stats);
-  await writeAtomic(OUT, json);
-  for await (const f of walk(SITE)){
-    if((await readFile(f, 'utf8')).includes(KEY)) throw new Error(`${path.relative(ROOT, f)}에 API 키가 들어 있어요. 이 파일을 공개하면 안 돼요`);
-  }
-  const total = patches.reduce((s, p) => s + p.games, 0);
-  log(`${changed ? '저장했어요' : '새로 센 경기가 없어요'}: site/data/stats.json (${Math.round(json.length / 1024)}KB) · 패치 ${patches.map(p => `${p.key}=${p.games}판`).join(', ') || '없음'} · 누적 ${total}판 · API 호출 ${calls}번 · ${Math.round((Date.now() - started) / 1000)}초`);
-}
-
-main().catch(e => fail(e.message));
+    if(e.fatal) throw
