@@ -156,7 +156,7 @@ footer b{color:var(--ink)}
         <option value="plus">RP 획득률 (RP를 얻은 판 비율)</option>
       </select>
     </div>
-    <div class="group"><input type="search" id="f-search" placeholder="실험체 검색" style="width:140px"></div>
+    <div class="group"><input type="search" id="f-search" placeholder="실험체 검색" enterkeyhint="search" style="width:140px"></div>
   </section>
 
   <div id="content" hidden>
@@ -211,7 +211,7 @@ footer b{color:var(--ink)}
       <div class="weights" id="weights"></div>
     </section>
 
-    <section class="card" style="margin-top:16px">
+    <section class="card" style="margin-top:16px" id="table-card">
       <div class="row" style="justify-content:space-between">
         <h2>전체 표</h2>
         <label class="small muted"><input type="checkbox" id="f-thin"> 표본이 적은 것도 보기</label>
@@ -650,10 +650,17 @@ function drawSoon(){ if(drawQueued) return; drawQueued = true; requestAnimationF
 function setupZoom(){
   const box = $('#chart');
   const share = (cx, cy) => { const r = box.getBoundingClientRect(), g = MAP.geo; return [clamp((cx - r.left - g.l) / g.pw, 0, 1), clamp(1 - (cy - r.top - g.t) / g.ph, 0, 1)]; };
+  // The wheel over the map never moves the page, not even at the smallest zoom.
+  // Only a scroll that began outside the map keeps going when the map slides under the cursor, so nobody gets stuck on it.
+  let wheelAt = 0, wheelOnMap = false;
+  window.addEventListener('wheel', e => {
+    if(e.timeStamp - wheelAt > 250) wheelOnMap = box.contains(e.target);
+    wheelAt = e.timeStamp;
+  }, { passive: true, capture: true });
   box.addEventListener('wheel', e => {
-    if(!MAP.geo || (e.deltaY > 0 && !MAP.view)) return;   // already the whole map: let the page scroll down as usual
-    if(!e.deltaY) return;
+    if(!MAP.geo || !wheelOnMap) return;
     e.preventDefault();
+    if(!e.deltaY || (e.deltaY > 0 && !MAP.view)) return;
     const px = e.deltaY * (e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? 400 : 1);
     zoomAt(clamp(Math.exp(-px * (e.ctrlKey ? 0.01 : 0.002)), 0.6, 1.6), ...share(e.clientX, e.clientY));
   }, { passive: false });
@@ -822,7 +829,7 @@ function renderTable(){
   const ranked = RESULT.all.filter(judged).sort((a, b) => b.score - a.score);
   ranked.forEach((u, i) => u._rank = i + 1);
   for(const u of RESULT.all) if(!judged(u)) u._rank = '–';
-  let rows = RESULT.all.filter(u => showThin || u.verdict !== 'thin');
+  let rows = RESULT.all.filter(u => showThin || q || u.verdict !== 'thin');  // a search by name finds small samples too
   if(q) rows = rows.filter(u => u.name.toLowerCase().includes(q));
   const col = COLS.find(c => c.k === VIEW.sort) || COLS[2];
   rows.sort((a, b) => {
@@ -842,6 +849,11 @@ function renderTable(){
   if(!rows.length) body.append(el('tr', {}, el('td', { colspan: COLS.length, class: 'muted', style: 'text-align:center' }, '조건에 맞는 실험체가 없어요.')));
 }
 
+function scrollToTable(){
+  const f = $('#filters'), stuck = getComputedStyle(f).position === 'sticky' ? f.offsetHeight : 0;  // the filter bar stays on top of the page
+  const y = $('#table-card').getBoundingClientRect().top + scrollY - stuck - 12;
+  window.scrollTo({ top: Math.max(0, y), behavior: 'smooth' });
+}
 function focusRow(key){
   if($('#f-search').value){ $('#f-search').value = ''; renderTable(); }
   let tr = document.querySelector(`#table tbody tr[data-key="${CSS.escape(key)}"]`);
@@ -950,7 +962,10 @@ function setupFilters(){
   document.querySelector('input[name=unit]:checked').parentElement.classList.add('active');
   ps.addEventListener('change', update);
   $('#f-metric').addEventListener('change', update);
-  $('#f-search').addEventListener('input', renderTable);
+  // searching jumps down to the table, a moment after typing stops (or right away with Enter)
+  let sw; const jump = () => { clearTimeout(sw); if($('#f-search').value.trim() && document.querySelector('#table tbody tr[data-key]')) scrollToTable(); };
+  $('#f-search').addEventListener('input', () => { renderTable(); clearTimeout(sw); sw = setTimeout(jump, 450); });
+  $('#f-search').addEventListener('keydown', e => { if(e.key === 'Enter') setTimeout(jump, 0); });
   $('#f-thin').addEventListener('change', renderTable);
   $('#w-reset').addEventListener('click', () => { W = { ...DEFAULT_W }; saveWeights(); syncSliders(); update(); });
   setupZoom();
