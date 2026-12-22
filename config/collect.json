@@ -1,0 +1,20 @@
+{
+  "_설명": "수집 설정이에요. 숫자만 바꿔서 올리면 다음 실행부터 반영돼요. 자세한 뜻은 README의 '수집 설정' 표를 보세요.",
+  "randomProbesPerRun": 500,
+  "randomWindowHours": 48,
+  "seedsPerRun": 120,
+  "pagesPerSeed": 1,
+  "gamesPerRun": 300,
+  "keepPatches": 4,
+  "prevPatchTarget": 2000,
+  "seedServers": [],
+  "maxRunMinutes": 45,
+  "tiers": [
+    { "name": "미스릴 이상", "min": 7600 },
+    { "name": "메테오라이트", "min": 6400 },
+    { "name": "다이아몬드", "min": 5000 },
+    { "name": "플래티넘", "min": 3600 },
+    { "name": "골드", "min": 2400 },
+    { "name": "실버 이하", "min": 0 }
+  ]
+}

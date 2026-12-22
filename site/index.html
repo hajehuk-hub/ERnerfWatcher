@@ -1,0 +1,700 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="이터널 리턴 랭크 경기의 픽률과 RP 획득량으로 다음 패치의 너프·버프 가능성을 점쳐봐요.">
+<link rel="icon" href="data:,">
+<title>이터널리턴 너프 예측기</title>
+<style>
+:root{
+  color-scheme: light;
+  --bg:#f4f5f7; --card:#fff; --ink:#1d2129; --muted:#6b7280; --line:#e3e6eb;
+  --accent:#d9480f; --accent-soft:#fff1ea;
+  --warn:#a35200; --warn-soft:#fff4e0; --err:#c92a2a; --err-soft:#fff0f0;
+  /* 판정 색 (validate_palette: 밝은 배경 전 쌍 통과, 대비가 낮은 주황은 글자·표로 보완) */
+  --v-likely:#dc3c3d; --v-maybe:#f18a59; --v-hold:#b4b4b4; --v-buff:#257de0;
+  --grid:#e7e7e7; --axis:#c2c2c2; --ink2:#666;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.55 system-ui,-apple-system,"Segoe UI","Malgun Gothic","Apple SD Gothic Neo",sans-serif}
+header{background:#1d2129;color:#fff;padding:20px 28px}
+header h1{margin:0;font-size:20px}
+header p{margin:4px 0 0;color:#c5cad3;font-size:13px}
+main{max-width:1200px;margin:0 auto;padding:16px 20px 60px;display:grid;gap:16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:18px 20px;min-width:0}
+main > *, #content > *{min-width:0}
+.card h2{margin:0 0 4px;font-size:16px}
+.desc{color:var(--muted);margin:0 0 12px;font-size:13px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+select,input[type=search],input[type=number]{font:inherit;padding:7px 10px;border:1px solid var(--line);border-radius:7px;background:#fff;min-width:0;color:var(--ink)}
+input:focus,select:focus,button:focus-visible{outline:2px solid var(--accent-soft);border-color:var(--accent)}
+button{font:inherit;padding:7px 12px;border-radius:7px;border:1px solid var(--line);background:#fff;color:var(--ink);cursor:pointer}
+button:hover{background:#f6f7f8}
+label{cursor:pointer;user-select:none}
+.chip{display:inline-flex;align-items:center;gap:6px;padding:5px 11px;border-radius:999px;border:1px solid var(--line);background:#fafafa;font-size:13px;cursor:pointer}
+.chip:hover{border-color:#c8ccd2}
+.chip.active{background:var(--accent-soft);border-color:var(--accent);color:var(--accent)}
+.chip input{display:none}
+.filters{position:sticky;top:0;z-index:5;padding:12px 16px;display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center}
+.filters .group{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.filters .group > span.lab{color:var(--muted);font-size:12px}
+.msg{padding:10px 12px;border-radius:7px;font-size:13px;white-space:pre-wrap}
+.msg.warn{background:var(--warn-soft);color:var(--warn)}
+.msg.err{background:var(--err-soft);color:var(--err)}
+.muted{color:var(--muted)}
+.small{font-size:12px}
+.num{font-variant-numeric:tabular-nums}
+
+/* stat tiles */
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px}
+.tile{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 16px}
+.tile .label{color:var(--muted);font-size:12px}
+.tile .value{font-size:22px;font-weight:600;margin-top:2px}
+.tile .sub{color:var(--muted);font-size:12px}
+
+/* top picks */
+.picks{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:10px}
+.pick{border:1px solid var(--line);border-radius:9px;padding:10px 12px;cursor:pointer;background:#fff}
+.pick:hover{border-color:#c8ccd2}
+.pick .top{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.pick .name{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pick .score{font-size:20px;font-weight:600}
+.pick .why{color:var(--muted);font-size:12px;margin-top:4px}
+.meter{height:6px;border-radius:999px;margin-top:8px;overflow:hidden}
+.meter > i{display:block;height:100%;border-radius:999px}
+.sub-h{font-size:13px;font-weight:600;margin:14px 0 8px}
+
+/* verdict badge: colored dot + text in ink */
+.verdict{display:inline-flex;align-items:center;gap:5px;white-space:nowrap;font-size:12px}
+.verdict::before{content:"";width:9px;height:9px;border-radius:50%;background:var(--c);flex:none}
+
+/* chart */
+.chart-wrap{position:relative}
+#chart svg{display:block;width:100%;height:auto;overflow:visible}
+#chart text{font:12px system-ui,-apple-system,"Segoe UI","Malgun Gothic",sans-serif;fill:var(--ink2)}
+#chart .dlabel{fill:var(--ink);font-size:12px;paint-order:stroke;stroke:#fff;stroke-width:3px;stroke-linejoin:round}
+#chart .dot{stroke:#fff;stroke-width:2;pointer-events:none}
+#chart .hit{fill:transparent;cursor:pointer}
+#chart .hit:hover + .dot, #chart .dot.hl{stroke:var(--ink);stroke-width:2}
+.legend{display:flex;gap:14px;flex-wrap:wrap;margin:6px 0 4px;font-size:12px;color:var(--ink2)}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.legend i{width:10px;height:10px;border-radius:50%;display:inline-block}
+.tip{position:absolute;pointer-events:none;background:#fff;border:1px solid var(--line);border-radius:8px;box-shadow:0 6px 20px rgba(0,0,0,.12);padding:9px 11px;font-size:12px;min-width:190px;display:none;z-index:4}
+.tip .t-name{font-weight:600;font-size:13px}
+.tip .t-score{font-size:18px;font-weight:600;margin:2px 0 4px}
+.tip .kv{display:grid;grid-template-columns:auto auto;gap:1px 12px}
+.tip .kv b{font-weight:600;text-align:right;font-variant-numeric:tabular-nums}
+.tip .kv span{color:var(--muted)}
+
+/* weights */
+.weights{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px 22px}
+.w{display:grid;gap:2px}
+.w .top{display:flex;justify-content:space-between;font-size:13px}
+.w .top b{font-variant-numeric:tabular-nums}
+.w input[type=range]{width:100%;accent-color:var(--accent)}
+.w .hint{color:var(--muted);font-size:12px}
+
+/* table */
+.table-wrap{overflow-x:auto;border:1px solid var(--line);border-radius:8px}
+table{border-collapse:collapse;width:100%;min-width:900px;font-size:13px}
+th,td{padding:7px 10px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+th{background:#fafbfc;font-weight:600;color:var(--muted);font-size:12px;cursor:pointer;user-select:none;position:sticky;top:0}
+th.sorted{color:var(--accent)}
+th:first-child,td:first-child,th.l,td.l{text-align:left}
+td{font-variant-numeric:tabular-nums}
+tr:hover td{background:#fafbfc}
+tr.flash td{animation:flash 1.6s ease-out}
+@keyframes flash{from{background:var(--accent-soft)}to{background:transparent}}
+tr.thin td{color:var(--muted)}
+.mini{display:inline-block;width:46px;height:6px;border-radius:999px;background:#eef0f3;vertical-align:middle;margin-right:6px;overflow:hidden}
+.mini i{display:block;height:100%;border-radius:999px}
+.up{color:#b42318}.down{color:#1d5fbf}
+details summary{cursor:pointer;font-weight:600}
+.method p,.method li{color:#374151;font-size:13px}
+.method code{background:#f3f4f6;padding:1px 5px;border-radius:4px;font-size:12px}
+footer{text-align:center;color:var(--muted);font-size:12px;padding:0 20px 30px}
+@media (max-width:640px){
+  header{padding:16px 18px} main{padding:12px 10px 40px} .card{padding:14px}
+  .filters{position:static}
+}
+</style>
+</head>
+<body>
+<header>
+  <h1>이터널리턴 너프 예측기</h1>
+  <p>최근 랭크 경기의 픽률과 RP 획득량으로 다음 패치에서 너프·버프될 실험체를 점쳐봐요.</p>
+</header>
+<main>
+  <div id="status" class="msg warn" style="display:none"></div>
+
+  <section class="card filters" id="filters" hidden>
+    <div class="group"><span class="lab">패치</span><select id="f-patch"></select></div>
+    <div class="group"><span class="lab">티어</span><select id="f-tierset" aria-label="티어 범위"></select><span id="f-tiers" class="row"></span></div>
+    <div class="group"><span class="lab">단위</span>
+      <label class="chip"><input type="radio" name="unit" value="char" checked>실험체</label>
+      <label class="chip"><input type="radio" name="unit" value="weapon">실험체+무기</label>
+    </div>
+    <div class="group"><span class="lab">RP 기준</span>
+      <select id="f-metric">
+        <option value="avg">평균 RP 획득량</option>
+        <option value="plus">RP 획득률 (RP를 얻은 판 비율)</option>
+      </select>
+    </div>
+    <div class="group"><input type="search" id="f-search" placeholder="실험체 검색" style="width:140px"></div>
+  </section>
+
+  <div id="content" hidden>
+    <div class="tiles" id="tiles"></div>
+
+    <section class="card" style="margin-top:16px">
+      <h2>이번 패치 예상</h2>
+      <p class="desc" id="picks-desc"></p>
+      <div class="sub-h">너프 가능성이 높은 실험체</div>
+      <div class="picks" id="picks-nerf"></div>
+      <div class="sub-h">버프 후보</div>
+      <div class="picks" id="picks-buff"></div>
+    </section>
+
+    <section class="card" style="margin-top:16px">
+      <h2>픽률 × RP 지도</h2>
+      <p class="desc">오른쪽 위로 갈수록 많이 고르고 RP도 잘 버는 실험체예요. 점선은 평균이에요. 점을 누르면 아래 표에서 찾아줘요.</p>
+      <div class="legend" id="legend"></div>
+      <div class="chart-wrap"><div id="chart"></div><div class="tip" id="tip"></div></div>
+    </section>
+
+    <section class="card" style="margin-top:16px">
+      <div class="row" style="justify-content:space-between">
+        <h2>예측 기준 조절</h2>
+        <button id="w-reset" type="button">기본값으로</button>
+      </div>
+      <p class="desc">비중을 바꾸면 점수와 순위가 바로 다시 계산돼요. 0으로 두면 그 항목은 빼고 계산해요.</p>
+      <div class="weights" id="weights"></div>
+    </section>
+
+    <section class="card" style="margin-top:16px">
+      <div class="row" style="justify-content:space-between">
+        <h2>전체 표</h2>
+        <label class="small muted"><input type="checkbox" id="f-thin"> 표본이 적은 것도 보기</label>
+      </div>
+      <p class="desc">제목을 누르면 정렬돼요. 'Δ'는 직전 패치보다 얼마나 변했는지예요.</p>
+      <div class="table-wrap"><table id="table"><thead></thead><tbody></tbody></table></div>
+    </section>
+
+    <section class="card method" style="margin-top:16px">
+      <details>
+        <summary>점수는 이렇게 계산해요</summary>
+        <ol>
+          <li><b>픽률</b> = 그 실험체가 나온 기록 수 ÷ 전체 참가 기록 수. 평균 픽률(100% ÷ 실험체 수)보다 몇 배인지를 봐요.</li>
+          <li><b>RP</b> = 평균 RP 획득량(또는 RP를 얻은 판 비율). 이번 패치 전체 평균과의 차이를 봐요.</li>
+          <li><b>픽률은 RP와 같은 방향일 때만 크게 반영해요.</b> 많이 고르지만 RP는 평균 이하인 실험체는 '인기 캐릭터'일 뿐 너프 대상으로 보지 않고, 적게 고르지만 RP가 높은 실험체는 버프 대상으로 보지 않아요. RP가 평균이면 픽률을 절반만 반영해요.</li>
+          <li>각 항목이 이번 패치 실험체들 사이에서 몇 단계(σ) 위인지로 바꿔요. 이때 판수가 적어서 우연히 생길 수 있는 차이(표본 오차)만큼은 빼고 평균 쪽으로 당겨요. 그래서 판수가 적은 실험체는 점수가 50점 근처에 머물러요. 한 항목은 ±3σ까지만 반영해요.</li>
+          <li><b>추세</b> = 직전 패치보다 픽률과 RP가 오른 정도. 두 패치 모두 기록이 충분한 티어만, 티어 비율을 이번 패치에 맞춰서 비교해요. 비교할 기록이 없으면 0으로 봐요.</li>
+          <li>비중을 곱해 평균 낸 값을 0~100점으로 바꿔요. 50점이 보통이고, 기준 점수 이상이면 '너프 유력'·'너프 가능', 반대쪽 끝이면 '버프 후보'예요.</li>
+        </ol>
+        <p><b>한계</b></p>
+        <ul>
+          <li>표본은 두 가지예요. <b>무작위 표본</b>은 최근 경기 번호를 무작위로 골라 그중 랭크 스쿼드 경기를 센 것이라 모든 티어가 고르게 섞여요. <b>랭커 표본</b>은 상위 랭커가 참가한 경기를 더 모은 것이라 미스릴 이상이 많아요.</li>
+          <li>그래서 여러 티어를 한꺼번에 고르면 미스릴 이상 쪽으로 기울어요. '다이아몬드 이상'처럼 범위를 좁히거나 티어를 하나씩 보면 더 정확해요.</li>
+          <li>티어는 경기 전 RP → 팀 평균 RP → (랭커 표본) 그 랭커의 RP / (무작위 표본) 참가자 한 명의 현재 RP 순서로, 있는 값으로 나눠요. 그래서 경계 근처는 옆 티어로 들어갈 수 있어요.</li>
+          <li>팀 게임이라 한 실험체의 성적에 팀원 영향이 섞여 있어요.</li>
+          <li>핫픽스(예: 10.1.1)는 같은 패치로 합쳐서 세요. 핫픽스로 바뀐 실험체는 이전 기록이 섞여 있어요.</li>
+          <li>실제 밸런스 조정에는 대회 성적, 낮은 티어 통계, 체감, 신규 실험체 같은 다른 이유도 들어가요. 이 점수는 참고용이에요.</li>
+        </ul>
+      </details>
+    </section>
+  </div>
+</main>
+<footer>게임 데이터: <a href="https://developer.eternalreturn.io/" target="_blank" rel="noopener">이터널 리턴 Open API</a> · 팬이 만든 비공식 도구예요. 실제 패치 내용과 다를 수 있어요.</footer>
+
+<script>
+'use strict';
+const $ = s => document.querySelector(s);
+const C = { likely: 'var(--v-likely)', maybe: 'var(--v-maybe)', hold: 'var(--v-hold)', buff: 'var(--v-buff)', thin: 'var(--v-hold)' };
+const VERDICT = { likely: '너프 유력', maybe: '너프 가능', hold: '관망', buff: '버프 후보', thin: '표본 부족' };
+const DEFAULT_W = { pick: 0.8, rp: 1.2, win: 0, trend: 0.4, minN: 50, likely: 78, maybe: 65 };
+const W_SPEC = [
+  { k: 'rp', name: 'RP 비중', min: 0, max: 2, step: 0.1, hint: 'RP를 평균보다 잘 벌수록 점수가 올라가요' },
+  { k: 'pick', name: '픽률 비중', min: 0, max: 2, step: 0.1, hint: '평균보다 많이 고를수록 점수가 올라가요' },
+  { k: 'trend', name: '추세 비중', min: 0, max: 2, step: 0.1, hint: '직전 패치보다 픽률·RP가 오른 정도' },
+  { k: 'win', name: '1위 비율 비중', min: 0, max: 2, step: 0.1, hint: '기본은 0 (참고용)' },
+  { k: 'minN', name: '최소 표본 (판)', min: 10, max: 500, step: 10, hint: '이보다 적으면 판정하지 않아요' },
+  { k: 'likely', name: '너프 유력 기준 (점)', min: 55, max: 95, step: 1, hint: '버프 후보는 100에서 이 값을 뺀 점수 이하' },
+  { k: 'maybe', name: '너프 가능 기준 (점)', min: 50, max: 90, step: 1, hint: '이 점수 이상이면 너프 가능' },
+];
+let DATA = null, W = loadWeights(), VIEW = { sort: 'score', dir: -1 }, RESULT = null;
+
+function loadWeights(){
+  try{ const s = JSON.parse(localStorage.getItem('nerf-weights') || 'null'); if(s && typeof s === 'object') return { ...DEFAULT_W, ...s }; }catch(e){}
+  return { ...DEFAULT_W };
+}
+function saveWeights(){ try{ localStorage.setItem('nerf-weights', JSON.stringify(W)); }catch(e){} }
+
+// ---------- small DOM helper (text always via textContent) ----------
+function el(tag, attrs, ...kids){
+  const n = document.createElement(tag);
+  for(const [k, v] of Object.entries(attrs || {})){
+    if(v == null || v === false) continue;
+    if(k === 'class') n.className = v; else if(k === 'style') n.style.cssText = v;
+    else if(k.startsWith('on')) n.addEventListener(k.slice(2), v); else n.setAttribute(k, v);
+  }
+  for(const c of kids.flat()) if(c != null && c !== false) n.append(c instanceof Node ? c : document.createTextNode(String(c)));
+  return n;
+}
+const svg = (tag, attrs) => { const n = document.createElementNS('http://www.w3.org/2000/svg', tag); for(const [k, v] of Object.entries(attrs || {})) n.setAttribute(k, v); return n; };
+const fmt = (v, d = 1) => Number.isFinite(v) ? v.toLocaleString('ko-KR', { minimumFractionDigits: d, maximumFractionDigits: d }) : '–';
+const signed = (v, d = 1) => Number.isFinite(v) ? (v > 0 ? '+' : v < 0 ? '−' : '') + fmt(Math.abs(v), d) : '–';
+const pct = (v, d = 1) => Number.isFinite(v) ? fmt(v * 100, d) + '%' : '–';
+const when = iso => { if(!iso) return '–'; const d = new Date(iso); return d.toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Seoul' }); };
+const day = iso => { if(!iso) return ''; const d = new Date(iso); return d.toLocaleDateString('ko-KR', { month: 'numeric', day: 'numeric', timeZone: 'Asia/Seoul' }); };
+
+// ---------- stats ----------
+const median = a => { if(!a.length) return 0; const s = [...a].sort((x, y) => x - y), n = s.length; return n % 2 ? s[(n - 1) / 2] : (s[n / 2 - 1] + s[n / 2]) / 2; };
+// spread of the field: standard deviation after pulling extreme values in to 3×MAD,
+// so one runaway pick doesn't squash everyone else, and a tight cluster doesn't inflate small gaps
+function scale(a, center){
+  if(a.length < 3) return 1;
+  const mad = median(a.map(x => Math.abs(x - center))) * 1.4826;
+  const lim = mad > 1e-9 ? 3 * mad : Infinity;
+  const sd = Math.sqrt(a.reduce((s, x) => s + clamp(x - center, -lim, lim) ** 2, 0) / (a.length - 1));
+  return sd > 1e-9 ? sd : mad > 1e-9 ? mad : 1;
+}
+const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+
+function unitName(ch, w){
+  const n = DATA.characters[ch] || `실험체 ${ch}`;
+  if(w === undefined) return n;
+  return `${n} · ${w ? (DATA.weapons[w] || `무기 ${w}`) : '무기 미확인'}`;
+}
+
+// sum rows of one patch for the chosen tiers and unit (tierWeight: optional multiplier per tier)
+function aggregate(patch, tiers, unit, tierWeight){
+  const m = new Map();
+  for(const r of patch.rows){
+    const [tier, ch, w, ...vals] = r;
+    if(!tiers.has(tier)) continue;
+    const f = tierWeight ? tierWeight.get(tier) || 0 : 1;
+    const [n, rp, rp2, win, top3, rankSum, plus] = vals.map(v => v * f);
+    const key = unit === 'weapon' ? `${ch}|${w}` : String(ch);
+    let a = m.get(key);
+    if(!a){ a = { key, ch, w: unit === 'weapon' ? w : undefined, n: 0, rp: 0, rp2: 0, win: 0, top3: 0, rankSum: 0, plus: 0 }; m.set(key, a); }
+    a.n += n; a.rp += rp; a.rp2 += rp2; a.win += win; a.top3 += top3; a.rankSum += rankSum; a.plus += plus;
+  }
+  const units = [...m.values()];
+  const N = units.reduce((s, u) => s + u.n, 0);
+  const tot = units.reduce((t, u) => (t.rp += u.rp, t.rp2 += u.rp2, t.win += u.win, t.plus += u.plus, t), { rp: 0, rp2: 0, win: 0, plus: 0 });
+  return { units, N, rp2: tot.rp2, mu: N ? tot.rp / N : 0, winRate: N ? tot.win / N : 0, plusRate: N ? tot.plus / N : 0 };
+}
+
+// per-unit measures, each relative to its own patch's average.
+// v*: sampling-noise variance of that measure for this unit (how much it can move by chance with n games)
+function measures(agg){
+  const out = new Map();
+  const U = agg.units.length || 1;
+  const rpVar = agg.N ? Math.max(1, agg.rp2 / agg.N - agg.mu * agg.mu) : 1;
+  for(const u of agg.units){
+    const pick = agg.N ? u.n / agg.N : 0, n = Math.max(u.n, 1e-9);
+    const avgRP = u.rp / n, plusRate = u.plus / n, winRate = u.win / n;
+    out.set(u.key, {
+      ...u, pick, logPick: Math.log(Math.max(pick, 1e-6) * U), vPick: 1 / n,
+      avgRP, dRP: avgRP - agg.mu, vRP: rpVar / n,
+      plusRate, dPlus: plusRate - agg.plusRate, vPlus: Math.max(agg.plusRate * (1 - agg.plusRate), 1e-4) / n,
+      winRate, dWin: winRate - agg.winRate, vWin: Math.max(agg.winRate * (1 - agg.winRate), 1e-4) / n,
+      top3: u.top3 / n, avgRank: u.rankSum / n,
+    });
+  }
+  return out;
+}
+
+// how far above the field a unit is, in units of the field's real spread.
+// The spread first loses the part that is only sampling noise; then each unit's distance is pulled toward the
+// center by its own noise (few games -> pulled more). So a character can't look extreme just because it has few games.
+function standardizer(items, x, noise, centerAtMedian){
+  if(!items.length) return () => 0;
+  const xs = items.map(x);
+  const c = centerAtMedian ? median(xs) : 0;
+  const sc = scale(xs, c);
+  const total = sc * sc;
+  const meanNoise = items.reduce((s, u) => s + noise(u), 0) / items.length;
+  const signal = Math.max(total - meanNoise, total * 0.1);
+  const sd = Math.sqrt(signal);
+  return u => clamp((x(u) - c) * (signal / (signal + noise(u))) / sd, -3, 3);
+}
+
+function compute(){
+  const patches = DATA.patches;
+  const pi = Number($('#f-patch').value) || 0;
+  const P = patches[pi], B = patches[pi + 1] || null;
+  const tiers = new Set([...document.querySelectorAll('#f-tiers input:checked')].map(i => Number(i.value)));
+  const unit = document.querySelector('input[name=unit]:checked').value;
+  const metric = $('#f-metric').value;
+  const minN = W.minN;
+
+  const aP = aggregate(P, tiers, unit), mP = measures(aP);
+  // trend baseline: the previous patch on the same tier mix. Only tiers with enough records in both patches,
+  // and the previous patch re-weighted to this patch's tier shares, so a different sample mix doesn't look like a trend.
+  let mPc = null, mB = null, trendTiers = [];
+  if(B){
+    const tierN = patch => { const m = new Map(); for(const r of patch.rows) if(tiers.has(r[0])) m.set(r[0], (m.get(r[0]) || 0) + r[3]); return m; };
+    const nP = tierN(P), nB = tierN(B);
+    trendTiers = [...tiers].filter(t => (nP.get(t) || 0) >= 1000 && (nB.get(t) || 0) >= 1000).sort((a, b) => a - b);
+    if(trendTiers.length){
+      const sumP = trendTiers.reduce((s, t) => s + nP.get(t), 0), sumB = trendTiers.reduce((s, t) => s + nB.get(t), 0);
+      const wB = new Map(trendTiers.map(t => [t, (nP.get(t) / sumP) / (nB.get(t) / sumB)]));
+      const set = new Set(trendTiers);
+      mPc = measures(aggregate(P, set, unit));
+      mB = measures(aggregate(B, set, unit, wB));
+    }
+  }
+  const rpKey = metric === 'plus' ? 'dPlus' : 'dRP', rpVarKey = metric === 'plus' ? 'vPlus' : 'vRP';
+
+  const all = [...mP.values()];
+  const elig = all.filter(u => u.n >= minN);
+  const zPick = standardizer(elig, u => u.logPick, u => u.vPick, true);
+  const zRP = standardizer(elig, u => u[rpKey], u => u[rpVarKey], false);
+  const zWin = standardizer(elig, u => u.dWin, u => u.vWin, false);
+  // trend: change of the patch-relative values between the two patches (noise of both patches adds up)
+  const trend = [];
+  if(mB){
+    for(const u of elig){
+      const pc = mPc.get(u.key), b = mB.get(u.key);
+      if(!pc || !b || pc.n < minN || b.n < minN) continue;
+      trend.push({ key: u.key, pc, b, tp: pc.logPick - b.logPick, vtp: pc.vPick + b.vPick, tr: pc[rpKey] - b[rpKey], vtr: pc[rpVarKey] + b[rpVarKey] });
+    }
+  }
+  const zTP = standardizer(trend, t => t.tp, t => t.vtp, true);
+  const zTR = standardizer(trend, t => t.tr, t => t.vtr, true);
+  const trendBy = new Map(trend.map(t => [t.key, t]));
+
+  const wsum = W.pick + W.rp + W.win + W.trend;
+  for(const u of all){
+    u.zPick = zPick(u); u.zRP = zRP(u); u.zWin = zWin(u);
+    const t = trendBy.get(u.key);
+    u.zTrend = t ? clamp((zTP(t) + zTR(t)) / 2, -3, 3) : 0;
+    u.hasTrend = !!t;
+    if(t){ u.dPickPrev = t.pc.pick - t.b.pick; u.dRPPrev = metric === 'plus' ? t.pc.plusRate - t.b.plusRate : t.pc.avgRP - t.b.avgRP; }
+    // pick rate counts toward a nerf only as far as RP agrees: a popular but weak character is not a nerf target,
+    // and a rarely picked but strong one is not a buff target. (RP 비중이 0이면 픽률을 그대로 써요)
+    const up = clamp((u.zRP + 1) / 2, 0, 1), down = clamp((1 - u.zRP) / 2, 0, 1);
+    u.pickTerm = W.rp > 0 ? u.zPick * (u.zPick > 0 ? up : down) : u.zPick;
+    const raw = wsum > 0 ? (W.pick * u.pickTerm + W.rp * u.zRP + W.win * u.zWin + W.trend * u.zTrend) / wsum : 0;
+    u.score = Math.round(100 / (1 + Math.exp(-2 * raw)));
+    u.verdict = u.n < minN ? 'thin' : u.score >= W.likely ? 'likely' : u.score >= W.maybe ? 'maybe' : u.score <= 100 - W.likely ? 'buff' : 'hold';
+    u.name = unitName(u.ch, u.w);
+  }
+  RESULT = { P, B, aP, all, elig, unit, metric, U: aP.units.length, tiers, trendTiers };
+}
+
+// ---------- render ----------
+function vColor(v){ return C[v]; }
+function verdictEl(v){ return el('span', { class: 'verdict', style: `--c:${vColor(v)}` }, VERDICT[v]); }
+function why(u){
+  // the factors that push this score up (or down for low scores), strongest first
+  const up = u.score >= 50, plus = RESULT.metric === 'plus';
+  const f = [['픽률', u.pickTerm, W.pick], [plus ? 'RP 획득률' : 'RP', u.zRP, W.rp], ['1위 비율', u.zWin, W.win]];
+  if(u.hasTrend) f.push(['추세', u.zTrend, W.trend]);
+  const parts = f.filter(([, z, w]) => w > 0 && (up ? z >= 0.4 : z <= -0.4))
+    .sort((a, b) => Math.abs(b[1] * b[2]) - Math.abs(a[1] * a[2]))
+    .map(([n, z]) => n === '추세' ? (z > 0 ? (Math.abs(z) >= 1 ? '뚜렷한 상승세' : '상승세') : (Math.abs(z) >= 1 ? '뚜렷한 하락세' : '하락세'))
+      : `${n} ${Math.abs(z) >= 1 ? '' : '약간 '}${z > 0 ? '높음' : '낮음'}`);
+  return parts.join(' · ') || '평균 수준';
+}
+
+function renderTiles(){
+  const { P, B, aP, elig } = RESULT;
+  const t = $('#tiles'); t.textContent = '';
+  const tile = (label, value, sub) => el('div', { class: 'tile' }, el('div', { class: 'label' }, label), el('div', { class: 'value' }, value), sub ? el('div', { class: 'sub' }, sub) : null);
+  const minors = P.minors && P.minors.length ? ` · 핫픽스 ${P.minors.map(m => P.key + '.' + m).join(', ')}` : '';
+  t.append(
+    tile('표본 경기', P.games.toLocaleString('ko-KR') + '판', `무작위 ${((P.sources || {}).random || 0).toLocaleString('ko-KR')} · 랭커 ${((P.sources || {}).seed || 0).toLocaleString('ko-KR')} · ${day(P.from)} ~ ${day(P.to)}${minors}`),
+    tile('참가 기록 (선택한 티어)', aP.N.toLocaleString('ko-KR') + '개', `판정한 ${RESULT.unit === 'weapon' ? '조합' : '실험체'} ${elig.length}개`),
+    tile('평균 RP 획득량', signed(aP.mu), `RP 획득률 ${pct(aP.plusRate)}`),
+    tile('비교 패치 (추세)', B ? B.key : '없음',
+      !B ? '직전 패치 기록이 아직 없어요'
+      : !RESULT.trendTiers.length ? '고른 티어의 직전 패치 기록이 부족해서 추세는 빼고 계산해요'
+      : RESULT.trendTiers.length < RESULT.tiers.size ? `${B.games.toLocaleString('ko-KR')}판 · ${RESULT.trendTiers.map(t => DATA.tiers[t]).join(', ')} 기록으로만 비교`
+      : `${B.games.toLocaleString('ko-KR')}판 · 같은 티어 비율로 맞춰 비교`),
+  );
+}
+
+function renderPicks(){
+  const list = RESULT.elig.slice().sort((a, b) => b.score - a.score);
+  const nerf = list.filter(u => u.verdict === 'likely' || u.verdict === 'maybe').slice(0, 8);
+  const buff = list.filter(u => u.verdict === 'buff').reverse().slice(0, 4);
+  $('#picks-desc').textContent = `${RESULT.P.key} 패치 기록으로 계산했어요. 점수가 높을수록 다음 패치에서 너프될 가능성이 높다고 봐요.`;
+  const card = u => el('div', { class: 'pick', title: '표에서 보기', onclick: () => focusRow(u.key) },
+    el('div', { class: 'top' }, el('span', { class: 'name' }, u.name), el('span', { class: 'score' }, u.score)),
+    verdictEl(u.verdict),
+    el('div', { class: 'why' }, why(u)),
+    el('div', { class: 'meter', style: 'background:#eef0f3' }, el('i', { style: `width:${u.score}%;background:${vColor(u.verdict)}` })),
+  );
+  const a = $('#picks-nerf'); a.textContent = '';
+  if(nerf.length) a.append(...nerf.map(card)); else a.append(el('p', { class: 'muted small' }, '기준 점수를 넘는 실험체가 없어요.'));
+  const b = $('#picks-buff'); b.textContent = '';
+  if(buff.length) b.append(...buff.map(card)); else b.append(el('p', { class: 'muted small' }, '버프 후보 기준에 드는 실험체가 없어요.'));
+}
+
+function niceTicks(lo, hi, count = 5){
+  const span = hi - lo || 1, raw = span / count, mag = 10 ** Math.floor(Math.log10(raw));
+  const step = [1, 2, 2.5, 5, 10].map(m => m * mag).find(s => s >= raw) || raw;
+  const a = Math.floor(lo / step) * step, b = Math.ceil(hi / step) * step, t = [];
+  for(let v = a; v <= b + step / 2; v += step) t.push(+v.toFixed(10));
+  return t;
+}
+
+function renderChart(){
+  const box = $('#chart'); box.textContent = '';
+  const pts = RESULT.elig;
+  const lg = $('#legend'); lg.textContent = '';
+  for(const v of ['likely', 'maybe', 'hold', 'buff']) lg.append(el('span', {}, el('i', { style: `background:${vColor(v)}` }), VERDICT[v]));
+  if(pts.length < 2){ box.append(el('p', { class: 'muted small' }, '최소 표본을 넘는 실험체가 2개 이상 있어야 그릴 수 있어요.')); return; }
+  const plus = RESULT.metric === 'plus';
+  const yv = u => plus ? u.plusRate * 100 : u.avgRP;
+  const width = Math.max(320, box.clientWidth || 800), height = width < 560 ? 340 : 420;
+  const m = { l: 52, r: 18, t: 14, b: 44 };
+  const xs = pts.map(u => u.pick * 100), ys = pts.map(yv);
+  const avgPick = 100 / RESULT.U, avgY = plus ? RESULT.aP.plusRate * 100 : RESULT.aP.mu;
+  const xT = niceTicks(0, Math.max(...xs, avgPick) * 1.05);
+  const yT = niceTicks(Math.min(...ys, avgY), Math.max(...ys, avgY));
+  const X = v => m.l + (v - xT[0]) / (xT.at(-1) - xT[0]) * (width - m.l - m.r);
+  const Y = v => height - m.b - (v - yT[0]) / (yT.at(-1) - yT[0]) * (height - m.t - m.b);
+  const s = svg('svg', { viewBox: `0 0 ${width} ${height}`, role: 'img', 'aria-label': '픽률과 RP 산점도. 같은 값이 아래 표에 있어요.' });
+  // grid
+  for(const t of yT){ s.append(svg('line', { x1: m.l, x2: width - m.r, y1: Y(t), y2: Y(t), stroke: 'var(--grid)', 'stroke-width': 1 })); const tx = svg('text', { x: m.l - 8, y: Y(t) + 4, 'text-anchor': 'end', class: 'num' }); tx.textContent = plus ? fmt(t, 0) + '%' : (t > 0 ? '+' : '') + fmt(t, Math.abs(t) < 10 && t % 1 ? 1 : 0); s.append(tx); }
+  for(const t of xT){ s.append(svg('line', { x1: X(t), x2: X(t), y1: m.t, y2: height - m.b, stroke: 'var(--grid)', 'stroke-width': 1 })); const tx = svg('text', { x: X(t), y: height - m.b + 16, 'text-anchor': 'middle', class: 'num' }); tx.textContent = fmt(t, t % 1 ? 1 : 0) + '%'; s.append(tx); }
+  s.append(svg('line', { x1: m.l, x2: width - m.r, y1: height - m.b, y2: height - m.b, stroke: 'var(--axis)', 'stroke-width': 1 }));
+  const xl = svg('text', { x: (m.l + width - m.r) / 2, y: height - 6, 'text-anchor': 'middle' }); xl.textContent = '픽률'; s.append(xl);
+  const yl = svg('text', { x: 14, y: (m.t + height - m.b) / 2, 'text-anchor': 'middle', transform: `rotate(-90 14 ${(m.t + height - m.b) / 2})` }); yl.textContent = plus ? 'RP 획득률' : '평균 RP'; s.append(yl);
+  // reference lines (dashed, secondary ink) with name + number
+  s.append(svg('line', { x1: X(avgPick), x2: X(avgPick), y1: m.t, y2: height - m.b, stroke: 'var(--ink2)', 'stroke-width': 1.5, 'stroke-dasharray': '6 4' }));
+  s.append(svg('line', { x1: m.l, x2: width - m.r, y1: Y(avgY), y2: Y(avgY), stroke: 'var(--ink2)', 'stroke-width': 1.5, 'stroke-dasharray': '6 4' }));
+  const r1 = svg('text', { x: X(avgPick) + 5, y: m.t + 12 }); r1.textContent = `평균 픽률 ${fmt(avgPick, 2)}%`; s.append(r1);
+  const r2 = svg('text', { x: width - m.r - 4, y: Y(avgY) - 6, 'text-anchor': 'end' }); r2.textContent = plus ? `평균 ${fmt(avgY, 1)}%` : `평균 ${signed(avgY)}`; s.append(r2);
+
+  // dots: neutral first so colored ones sit on top
+  const order = { hold: 0, buff: 1, maybe: 2, likely: 3 };
+  const sorted = pts.slice().sort((a, b) => order[a.verdict] - order[b.verdict] || a.score - b.score);
+  const tip = $('#tip');
+  for(const u of sorted){
+    const cx = X(u.pick * 100), cy = Y(yv(u));
+    const hit = svg('circle', { cx, cy, r: 12, class: 'hit', 'data-key': u.key });
+    const dot = svg('circle', { cx, cy, r: 5, class: 'dot', fill: vColor(u.verdict), 'data-key': u.key });
+    hit.addEventListener('pointerenter', () => showTip(u, cx, cy, width));
+    hit.addEventListener('pointerleave', () => { tip.style.display = 'none'; });
+    hit.addEventListener('click', () => focusRow(u.key));
+    s.append(hit, dot);
+  }
+  box.append(s);
+  // direct labels: highest scores + lowest, skip on collision
+  const boxes = [];
+  const want = pts.slice().sort((a, b) => b.score - a.score);
+  const pick = [...want.slice(0, 6), ...want.slice(-2).filter(u => u.verdict === 'buff')];
+  const dotBoxes = pts.map(u => ({ x: X(u.pick * 100) - 5, y: Y(yv(u)) - 5, w: 10, h: 10 }));
+  const overlaps = b => [...boxes, ...dotBoxes].some(o => b.x < o.x + o.w && b.x + b.w > o.x && b.y < o.y + o.h && b.y + b.h > o.y);
+  for(const u of pick){
+    const cx = X(u.pick * 100), cy = Y(yv(u));
+    const t = svg('text', { class: 'dlabel' }); t.textContent = RESULT.unit === 'weapon' ? u.name : u.name;
+    s.append(t);
+    const w = t.getComputedTextLength ? t.getComputedTextLength() : u.name.length * 12, h = 14;
+    const spots = [[cx + 9, cy + 4], [cx - 9 - w, cy + 4], [cx - w / 2, cy - 10], [cx - w / 2, cy + 20]];
+    let placed = false;
+    for(const [x, y] of spots){
+      const b = { x, y: y - 11, w, h };
+      if(x < m.l || x + w > width - m.r || b.y < 0 || y > height - m.b) continue;
+      if(overlaps(b)) continue;
+      t.setAttribute('x', x); t.setAttribute('y', y); boxes.push(b); placed = true; break;
+    }
+    if(!placed) t.remove();
+  }
+}
+
+function showTip(u, cx, cy, width){
+  const tip = $('#tip'); tip.textContent = '';
+  const plus = RESULT.metric === 'plus';
+  const kv = el('div', { class: 'kv' });
+  const add = (k, v) => kv.append(el('span', {}, k), el('b', {}, v));
+  add('픽률', pct(u.pick, 2));
+  add('평균 RP', signed(u.avgRP));
+  add('RP 획득률', pct(u.plusRate));
+  add('1위 비율', pct(u.winRate));
+  add('판수', u.n.toLocaleString('ko-KR'));
+  if(u.hasTrend){ add('픽률 Δ', signed(u.dPickPrev * 100, 2) + '%p'); add(plus ? 'RP 획득률 Δ' : '평균 RP Δ', plus ? signed(u.dRPPrev * 100) + '%p' : signed(u.dRPPrev)); }
+  tip.append(
+    el('div', { class: 't-name' }, u.name),
+    el('div', { class: 't-score' }, `${u.score}점`),
+    verdictEl(u.verdict),
+    el('div', { class: 'small muted', style: 'margin:4px 0 6px' }, `픽률 ${signed(u.zPick)}σ · RP ${signed(u.zRP)}σ${u.hasTrend ? ` · 추세 ${signed(u.zTrend)}σ` : ''}`),
+    kv,
+  );
+  tip.style.display = 'block';
+  const scaleX = ($('#chart').clientWidth || width) / width;
+  const left = cx * scaleX, top = cy * scaleX;
+  // right of the point, or left of it when there's no room; above it, or below when there's no room
+  const tw = tip.offsetWidth, th = tip.offsetHeight, wrapW = $('#chart').clientWidth;
+  let x = left + 14; if(x + tw > wrapW) x = left - 14 - tw;
+  let y = top - th - 10; if(y < 0) y = top + 14;
+  tip.style.left = Math.max(0, x) + 'px';
+  tip.style.top = y + 'px';
+}
+
+const COLS = [
+  { k: 'rank', name: '#', l: true, v: u => u._rank, f: v => v },
+  { k: 'name', name: '실험체', l: true, v: u => u.name, f: v => v },
+  { k: 'score', name: '너프 지수', v: u => u.score, cell: u => el('td', {}, el('span', { class: 'mini' }, el('i', { style: `width:${u.score}%;background:${vColor(u.verdict)}` })), String(u.score)) },
+  { k: 'verdict', name: '판정', l: true, v: u => u.score, cell: u => el('td', { class: 'l' }, verdictEl(u.verdict)) },
+  { k: 'pick', name: '픽률', v: u => u.pick, f: v => pct(v, 2) },
+  { k: 'avgRP', name: '평균 RP', v: u => u.avgRP, f: v => signed(v) },
+  { k: 'plusRate', name: 'RP 획득률', v: u => u.plusRate, f: v => pct(v) },
+  { k: 'winRate', name: '1위', v: u => u.winRate, f: v => pct(v) },
+  { k: 'top3', name: 'TOP 3', v: u => u.top3, f: v => pct(v) },
+  { k: 'avgRank', name: '평균 순위', v: u => u.avgRank, f: v => fmt(v, 2) },
+  { k: 'n', name: '판수', v: u => u.n, f: v => v.toLocaleString('ko-KR') },
+  { k: 'dPick', name: '픽률 Δ', v: u => u.hasTrend ? u.dPickPrev : -Infinity, cell: u => deltaCell(u.hasTrend ? u.dPickPrev * 100 : NaN, 2, '%p') },
+  { k: 'dRP', name: 'RP Δ', v: u => u.hasTrend ? u.dRPPrev : -Infinity, cell: u => deltaCell(u.hasTrend ? (RESULT.metric === 'plus' ? u.dRPPrev * 100 : u.dRPPrev) : NaN, 1, RESULT.metric === 'plus' ? '%p' : '') },
+];
+function deltaCell(v, d, unit){
+  if(!Number.isFinite(v)) return el('td', { class: 'muted' }, '–');
+  return el('td', { class: v > 0 ? 'up' : v < 0 ? 'down' : '' }, (v > 0 ? '▲ ' : v < 0 ? '▼ ' : '') + fmt(Math.abs(v), d) + unit);
+}
+
+function renderTable(){
+  const t = $('#table'), q = $('#f-search').value.trim().toLowerCase();
+  const showThin = $('#f-thin').checked;
+  const ranked = RESULT.all.filter(u => u.verdict !== 'thin').sort((a, b) => b.score - a.score);
+  ranked.forEach((u, i) => u._rank = i + 1);
+  for(const u of RESULT.all) if(u.verdict === 'thin') u._rank = '–';
+  let rows = RESULT.all.filter(u => showThin || u.verdict !== 'thin');
+  if(q) rows = rows.filter(u => u.name.toLowerCase().includes(q));
+  const col = COLS.find(c => c.k === VIEW.sort) || COLS[2];
+  rows.sort((a, b) => {
+    if(VIEW.sort === 'rank'){ const x = typeof a._rank === 'number' ? a._rank : 1e9, y = typeof b._rank === 'number' ? b._rank : 1e9; return (x - y) * -VIEW.dir; }
+    const x = col.v(a), y = col.v(b);
+    return (typeof x === 'string' ? x.localeCompare(y, 'ko') : x - y) * VIEW.dir;
+  });
+  const head = el('tr', {}, COLS.map(c => el('th', { class: (c.l ? 'l ' : '') + (c.k === VIEW.sort ? 'sorted' : ''), onclick: () => { if(VIEW.sort === c.k) VIEW.dir *= -1; else { VIEW.sort = c.k; VIEW.dir = c.l && c.k !== 'rank' ? 1 : -1; } renderTable(); } }, c.name + (c.k === VIEW.sort ? (VIEW.dir < 0 ? ' ▼' : ' ▲') : ''))));
+  t.tHead.textContent = ''; t.tHead.append(head);
+  const body = t.tBodies[0]; body.textContent = '';
+  for(const u of rows){
+    const tr = el('tr', { 'data-key': u.key, class: u.verdict === 'thin' ? 'thin' : '', title: `픽률 ${signed(u.zPick)}σ · RP ${signed(u.zRP)}σ · 추세 ${u.hasTrend ? signed(u.zTrend) + 'σ' : '없음'} · 1위 ${signed(u.zWin)}σ` });
+    for(const c of COLS) tr.append(c.cell ? c.cell(u) : el('td', { class: c.l ? 'l' : '' }, c.f(c.v(u))));
+    body.append(tr);
+  }
+  if(!rows.length) body.append(el('tr', {}, el('td', { colspan: COLS.length, class: 'muted', style: 'text-align:center' }, '조건에 맞는 실험체가 없어요.')));
+}
+
+function focusRow(key){
+  if($('#f-search').value){ $('#f-search').value = ''; renderTable(); }
+  let tr = document.querySelector(`#table tbody tr[data-key="${CSS.escape(key)}"]`);
+  if(!tr && !$('#f-thin').checked){ $('#f-thin').checked = true; renderTable(); tr = document.querySelector(`#table tbody tr[data-key="${CSS.escape(key)}"]`); }
+  if(!tr) return;
+  tr.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  tr.classList.remove('flash'); void tr.offsetWidth; tr.classList.add('flash');
+  document.querySelectorAll('#chart .dot.hl').forEach(d => d.classList.remove('hl'));
+  const d = document.querySelector(`#chart .dot[data-key="${CSS.escape(key)}"]`); if(d) d.classList.add('hl');
+}
+
+function renderWeights(){
+  const box = $('#weights'); box.textContent = '';
+  for(const s of W_SPEC){
+    const val = el('b', {}, String(W[s.k]));
+    const input = el('input', { type: 'range', min: s.min, max: s.max, step: s.step, value: W[s.k], 'aria-label': s.name });
+    input.addEventListener('input', () => {
+      W[s.k] = Number(input.value);
+      if(s.k === 'maybe' && W.maybe > W.likely){ W.likely = W.maybe; }
+      if(s.k === 'likely' && W.likely < W.maybe){ W.maybe = W.likely; }
+      val.textContent = String(W[s.k]);
+      saveWeights(); update(false);
+      if(s.k === 'likely' || s.k === 'maybe') syncSliders();
+    });
+    box.append(el('div', { class: 'w' }, el('div', { class: 'top' }, el('span', {}, s.name), val), input, el('div', { class: 'hint' }, s.hint)));
+  }
+}
+function syncSliders(){
+  document.querySelectorAll('#weights .w').forEach((w, i) => { const s = W_SPEC[i]; w.querySelector('input').value = W[s.k]; w.querySelector('b').textContent = String(W[s.k]); });
+}
+
+function update(){
+  compute();
+  renderTiles(); renderPicks(); renderChart(); renderTable();
+  const st = $('#status');
+  if(RESULT.P.games < 300){ st.style.display = 'block'; st.textContent = `${RESULT.P.key} 패치 표본이 아직 ${RESULT.P.games}판이에요. 몇 번 더 모이면 결과가 안정돼요.`; }
+  else st.style.display = 'none';
+}
+
+function setupFilters(){
+  const ps = $('#f-patch');
+  DATA.patches.forEach((p, i) => ps.append(el('option', { value: i }, `${p.key} (${p.games.toLocaleString('ko-KR')}판)`)));
+  const tiersWithData = new Set();
+  for(const p of DATA.patches) for(const r of p.rows) tiersWithData.add(r[0]);
+  const tb = $('#f-tiers');
+  DATA.tiers.forEach((name, i) => {
+    if(!tiersWithData.has(i)) return;
+    const input = el('input', { type: 'checkbox', value: i, checked: true });
+    const chip = el('label', { class: 'chip active' }, input, name);
+    input.addEventListener('change', () => {
+      if(!document.querySelector('#f-tiers input:checked')){ input.checked = true; return; }
+      chip.classList.toggle('active', input.checked); syncTierSet(); update();
+    });
+    tb.append(chip);
+  });
+  // quick ranges: "다이아몬드 이상" = every tier whose RP floor is at least diamond's
+  const mins = Array.isArray(DATA.tierMins) ? DATA.tierMins : [];
+  const sets = [{ label: '전체 티어', tiers: [...tiersWithData] }];
+  DATA.tiers.forEach((name, i) => {
+    if(mins[i] == null || !(mins[i] > 0)) return;
+    const tiers = [...tiersWithData].filter(t => mins[t] != null && mins[t] >= mins[i]);
+    if(tiers.length) sets.push({ label: `${name.replace(/ 이상$/, '')} 이상`, tiers });
+  });
+  sets.push({ label: '직접 고르기', tiers: null });
+  const ts = $('#f-tierset');
+  sets.forEach((x, i) => ts.append(el('option', { value: i, hidden: x.tiers ? null : '' }, x.label)));
+  ts.addEventListener('change', () => {
+    const x = sets[Number(ts.value)]; if(!x || !x.tiers) return;
+    document.querySelectorAll('#f-tiers input').forEach(inp => { inp.checked = x.tiers.includes(Number(inp.value)); inp.parentElement.classList.toggle('active', inp.checked); });
+    update();
+  });
+  window.syncTierSet = () => {
+    const on = [...document.querySelectorAll('#f-tiers input:checked')].map(i => Number(i.value)).sort().join();
+    const k = sets.findIndex(x => x.tiers && [...x.tiers].sort().join() === on);
+    ts.value = String(k >= 0 ? k : sets.length - 1);
+  };
+  document.querySelectorAll('input[name=unit]').forEach(r => r.addEventListener('change', () => {
+    document.querySelectorAll('input[name=unit]').forEach(x => x.parentElement.classList.toggle('active', x.checked)); update();
+  }));
+  document.querySelector('input[name=unit]:checked').parentElement.classList.add('active');
+  ps.addEventListener('change', update);
+  $('#f-metric').addEventListener('change', update);
+  $('#f-search').addEventListener('input', renderTable);
+  $('#f-thin').addEventListener('change', renderTable);
+  $('#w-reset').addEventListener('click', () => { W = { ...DEFAULT_W }; saveWeights(); syncSliders(); update(); });
+  let rz; window.addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(renderChart, 150); });
+}
+
+async function main(){
+  const st = $('#status');
+  try{
+    const res = await fetch('data/stats.json', { cache: 'no-cache' });
+    if(!res.ok) throw new Error(res.status === 404 ? 'none' : 'HTTP ' + res.status);
+    DATA = await res.json();
+  }catch(e){
+    st.style.display = 'block';
+    st.className = 'msg ' + (e.message === 'none' ? 'warn' : 'err');
+    st.textContent = location.protocol === 'file:'
+      ? '파일을 직접 열면 브라우저가 데이터 파일을 못 읽어요. GitHub Pages 주소로 접속해 주세요.'
+      : e.message === 'none' ? '아직 모은 데이터가 없어요. Actions에서 첫 수집이 끝나면 여기에 결과가 나와요.' : '데이터를 불러오지 못했어요 (' + e.message + ').';
+    return;
+  }
+  if(!DATA || DATA.format !== 'er-nerf-watch' || !Array.isArray(DATA.patches) || !DATA.patches.length || !DATA.patches.some(p => p.rows.length)){
+    st.style.display = 'block';
+    st.textContent = '아직 모은 경기가 없어요. 다음 수집이 끝나면 결과가 나와요.';
+    return;
+  }
+  const head = document.querySelector('header p');
+  head.textContent = `${DATA.season && DATA.season.name ? DATA.season.name + ' · ' : ''}마지막 수집 ${when(DATA.checkedAt)} · 표본: ${DATA.sample || '랭크 스쿼드 경기'}`;
+  $('#filters').hidden = false; $('#content').hidden = false;
+  setupFilters(); renderWeights(); update();
+}
+main();
+</script>
+</body>
+</html>
