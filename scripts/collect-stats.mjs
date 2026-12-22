@@ -37,6 +37,8 @@ const DEFAULTS = {
   maxBacklogHours: 48,   // 이보다 오래 멈춰 있었으면 밀린 경기를 건너뛰고 최근부터 다시 시작해요
   keepPatches: 4,        // 보관할 패치 수 (오래된 패치부터 지워요)
   maxRunMinutes: 25,     // 이 시간이 넘으면 그때까지 모은 것만 저장하고, 다음 실행이 이어서 훑어요
+  replaysPerPick: 10,    // IN1000 우승 리플레이(게임 ID)를 실험체+무기마다 최근 몇 판씩 남길지 (0이면 안 모아요)
+  replayNicknames: false, // 우승자 닉네임도 같이 공개할지. 약관(식별 가능한 정보 공개 금지)에 괜찮은지 확인한 뒤에만 켜요
   tiers: [               // 위에서부터 검사해요. RP 기준은 시즌마다 바뀔 수 있어요
     { name: '미스릴 이상', min: 7600 },
     { name: '메테오라이트', min: 6400 },
@@ -142,6 +144,7 @@ function mergePatch(a, b){
   for(const [k, v] of Object.entries(b.agg || {})){ const t = a.agg[k] || (a.agg[k] = [0, 0, 0, 0, 0, 0, 0]); v.forEach((x, i) => t[i] += x); }
   a.games += b.games || 0; a.players += b.players || 0;
   for(const f of ['tierSource', 'sources']) for(const [k, v] of Object.entries(b[f] || {})) a[f][k] = (a[f][k] || 0) + v;
+  if(b.wins){ a.wins = a.wins || {}; for(const [k, v] of Object.entries(b.wins)) a.wins[k] = [...(a.wins[k] || []), ...v]; }
   if(b.top){
     if(!a.top) a.top = b.top;
     else {
@@ -199,6 +202,8 @@ function loadConfig(raw){
     if(env !== undefined && env !== '' && Number(env) >= 0) c[k] = Number(env);
     c[k] = Math.max(0, Math.floor(Number(c[k]) || 0));
   }
+  c.replaysPerPick = Math.min(30, Math.max(0, Math.floor(Number(c.replaysPerPick) || 0)));
+  c.replayNicknames = c.replayNicknames === true;
   c.keepPatches = Math.max(2, c.keepPatches);
   c.finishDelayMinutes = Math.max(25, c.finishDelayMinutes);
   c.startHoursBack = Math.max(1, c.startHoursBack);
@@ -393,6 +398,17 @@ async function main(){
         if(!P.top) P.top = { games: 0, players: 0, from: null, to: null, agg: {} };
         count(P.top.agg, `${ch}|${w}`);
         usedTop++;
+        if(vals[3] && cfg.replaysPerPick){ // 우승 경기: 게임 ID가 곧 리플레이 코드예요
+          const W = P.wins || (P.wins = {}), list = W[`${ch}|${w}`] || (W[`${ch}|${w}`] = []);
+          const e = [id, Math.floor((Date.parse(u.startDtm) || 0) / 1000), Number(u.playerKill) || 0, Number(pick(u, 'versionMinor')) || 0,
+            // 같은 실험체가 여러 팀에 있어도 우승 팀을 찾을 수 있게 팀원 실험체를 같이 적어요
+            rows.filter(m => m !== u && Number(m.teamNumber) > 0 && Number(m.teamNumber) === Number(u.teamNumber)).map(m => Number(m.characterNum)).filter(n => n > 0).slice(0, 3),
+            rows.filter(m => Number(m.characterNum) === ch).length]; // 이 경기에서 같은 실험체를 고른 사람 수
+          if(cfg.replayNicknames && pick(u, 'nickname')) e.push(String(pick(u, 'nickname')).slice(0, 30));
+          list.push(e);
+          list.sort((x, y) => y[0] - x[0]);
+          list.length = Math.min(list.length, cfg.replaysPerPick);
+        }
       }
       used++;
     }
@@ -535,6 +551,13 @@ async function main(){
   for(const k of Object.keys(state.patches)) if(!finalKeep.has(k)) delete state.patches[k];
   for(const [k, p] of Object.entries(state.patches)) p.seen = encodeIds(new Set([...(seen[k] || [])].filter(x => x >= next || retryNext.includes(x)))); // 지나간 번호는 다시 안 봐서 지워요
 
+  // replays only open on the current game version: keep the newest patch's list, and no names when they are switched off
+  const newest = Object.keys(state.patches).sort(comparePatch)[0];
+  for(const [k, p] of Object.entries(state.patches)){
+    if(k !== newest || !cfg.replaysPerPick) delete p.wins;
+    else for(const c of Object.keys(p.wins || {})) p.wins[c] = p.wins[c].slice(0, cfg.replaysPerPick).map(e => cfg.replayNicknames ? e : e.slice(0, 6));
+  }
+
   // 6. public stats file (no seen ids, no seed names)
   const order = Object.keys(state.patches).sort(comparePatch);
   const usedChars = new Set();
@@ -555,7 +578,8 @@ async function main(){
   for(const c of [...new Set([...usedChars, ...(roster || []).map(String)])].sort((a, b) => a - b)) characters[c] = names[c] || `캐릭터 ${c}`;
 
   const prev = await readJson(OUT, null);
-  const content = { season: { id: seasonId, name: seasonShown, apiName: state.meta.seasonName || null }, tiers: tierNames, tierMins: [...cfg.tiers.map(t => t.min), null], roster: roster || null, characters, weapons: WEAPONS, patches };
+  const content = { season: { id: seasonId, name: seasonShown, apiName: state.meta.seasonName || null }, tiers: tierNames, tierMins: [...cfg.tiers.map(t => t.min), null], roster: roster || null, characters, weapons: WEAPONS, patches,
+    replays: cfg.replaysPerPick && newest ? { patch: newest, fields: ['gameId', 'startSec', 'kills', 'hotfix', 'teammates', 'sameCharacter', 'nickname'], wins: state.patches[newest].wins || {} } : null };
   const contentHash = sha(JSON.stringify(content));
   const changed = !prev || prev.contentHash !== contentHash;
   const stats = {
