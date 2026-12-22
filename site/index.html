@@ -197,6 +197,7 @@ footer b{color:var(--ink)}
         <ul class="muted" style="margin:6px 0 0;padding-left:18px">
           <li>게임 ID를 복사해서 게임 안 [프로필 → 대전 기록 → 리플레이]에 넣으면 볼 수 있어요. 게임이 업데이트되면 이전 버전 경기는 안 열려요.</li>
           <li>같은 실험체가 여러 명인 판은 적혀 있는 팀원으로 우승 팀을 찾으면 돼요.</li>
+          <li>주황색 이름이 IN1000 랭커고, 검은색 이름은 같은 팀이지만 1000위 밖인 팀원이에요. 팀원 옆 괄호는 K/D/A예요.</li>
           <li>TK는 팀 전체 킬, K·D·A는 그 실험체 본인의 킬·데스·어시스트예요.</li>
           <li>템은 경기가 끝날 때 입고 있던 장비예요 (노랑 전설 · 빨강 초월 · 보라 영웅).</li>
         </ul>
@@ -571,7 +572,7 @@ const RP = { ch: null, w: null };
 function setupReplays(){
   const R = DATA.replays; if(!R || !R.wins) return;
   $('#replays').hidden = false;
-  const all = Object.entries(R.wins).flatMap(([k, v]) => { const [ch, w] = k.split('|').map(Number); return v.map(e => ({ ch, w, id: e[0], t: e[1], kda: Array.isArray(e[2]) ? e[2] : [null, e[2], null, null], fix: e[3], team: Array.isArray(e[4]) ? e[4] : [], same: Number(e[5]) || 1, gear: Array.isArray(e[6]) ? e[6] : [], nick: e.slice(6).find(v => typeof v === 'string') })); }).sort((a, b) => b.id - a.id);
+  const all = Object.entries(R.wins).flatMap(([k, v]) => { const [ch, w] = k.split('|').map(Number); return v.map(e => ({ ch, w, id: e[0], t: e[1], kda: Array.isArray(e[2]) ? e[2] : [null, e[2], null, null], fix: e[3], team: (Array.isArray(e[4]) ? e[4] : []).map(m => Array.isArray(m) ? { ch: m[0], w: m[1], kda: [null, m[2], m[3], m[4]], gear: m[5] || [] } : { ch: m, w: 0, kda: [], gear: [] }), same: Number(e[5]) || 1, gear: Array.isArray(e[6]) ? e[6] : [], nick: e.slice(6).find(v => typeof v === 'string') })); }).sort((a, b) => b.id - a.id);
   RP.all = all; RP.fix = all.reduce((m, x) => Math.max(m, x.fix), 0);
   $('#rp-desc').textContent = `${R.patch} 패치에서 IN1000(전체 1000위 안) 랭커가 우승한 경기예요. 이름을 검색하면 그 실험체의 우승판을 무기마다 최근 10판까지 보여줘요.`;
   const names = Object.entries(DATA.characters).sort((a, b) => a[1].localeCompare(b[1], 'ko'));
@@ -620,14 +621,15 @@ function renderFeed(rows){
   const games = new Map();
   for(const x of RP.all){ if(!games.has(x.id)){ if(games.size === FEED) continue; games.set(x.id, []); } games.get(x.id).push(x); }
   $('#rp-title').textContent = `${TOP_NAME} · 최근 우승판 모음`;
-  $('#rp-rec').textContent = `약 15분마다 새로 모아요 · 마지막 수집 ${when(DATA.checkedAt)} · 실험체 이름을 누르면 그 실험체의 우승판만 볼 수 있어요`;
+  $('#rp-rec').textContent = `약 15분마다 새로 모아요 · 마지막 수집 ${when(DATA.checkedAt)} · 주황색 이름(랭커)을 누르면 그 실험체의 우승판만 볼 수 있어요`;
   for(const [id, list] of games){
-    const x = list[0], ours = new Set(list.map(p => p.ch)), rest = x.team.filter(c => !ours.has(c)), tk = list.map(p => p.kda[0]).find(isNum);
+    const x = list[0], ours = new Set(list.map(p => p.ch)), rest = x.team.filter(m => !ours.has(m.ch)), known = rest.filter(m => isNum(m.kda[1])), names = rest.filter(m => !isNum(m.kda[1])), all = [...list, ...known], tk = list.map(p => p.kda[0]).find(isNum);
     rows.append(replayCard(id,
       el('div', { class: 'id' }, id),
       list.map(p => el('div', { class: 'small kda' }, el('button', { type: 'button', class: 'linkish', onclick: () => showReplaysOf(p.ch) }, unitName(p.ch)), ` ${DATA.weapons[p.w] || ''} `, kdaEl(p, 1), p.nick ? p.nick : null, p.same > 1 ? el('span', {}, `이 판에 ${p.same}명`) : null)),
-      rest.length ? el('div', { class: 'small' }, `팀원: ${rest.map(c => unitName(c)).join(', ')}`) : null,
-      list.some(p => p.gear.length) ? el('details', {}, el('summary', {}, '템 보기'), list.map(p => p.gear.length ? el('div', {}, list.length > 1 ? el('div', { class: 'small muted' }, unitName(p.ch)) : null, gearEl(p)) : null)) : null,
+      known.map(m => el('div', { class: 'small kda' }, el('b', {}, unitName(m.ch)), ` ${DATA.weapons[m.w] || ''} `, kdaEl(m, 1))),
+      names.length ? el('div', { class: 'small' }, `팀원: ${names.map(m => unitName(m.ch)).join(', ')}`) : null,
+      all.some(p => p.gear.length) ? el('details', {}, el('summary', {}, '템 보기'), all.map(p => p.gear.length ? el('div', {}, all.length > 1 ? el('div', { class: 'small muted' }, unitName(p.ch)) : null, gearEl(p)) : null)) : null,
       el('div', { class: 'small muted' }, `${isNum(tk) ? `팀 ${tk}킬 · ` : ''}${startedText(x)}`)));
   }
 }
@@ -647,7 +649,7 @@ function renderReplays(){
   if(!list.length){ rows.append(el('p', { class: 'muted small' }, '이번 패치에 모은 IN1000 우승 경기가 아직 없어요.')); return; }
   for(const x of list) rows.append(replayCard(x.id,
     el('div', {}, x.nick ? el('span', { class: 'who' }, x.nick + ' – ') : null, el('span', { class: 'id' }, x.id)),
-    x.team.length ? el('div', { class: 'small' }, `팀원: ${x.team.map(c => unitName(c)).join(', ')}`) : null,
+    x.team.length ? el('div', { class: 'small' }, `팀원: ${x.team.map(m => unitName(m.ch) + (isNum(m.kda[1]) ? ` (${m.kda.slice(1).map(v => isNum(v) ? v : '–').join('/')})` : '')).join(', ')}`) : null,
     el('div', { class: 'small kda', title: '팀 전체 킬 · 본인 킬 · 데스 · 어시스트' }, kdaEl(x, 0)),
     gearEl(x),
     el('div', { class: 'small muted' }, `${DATA.weapons[x.w] || '무기 미확인'}${x.same > 1 ? ` · 이 판에 ${unitName(x.ch)} ${x.same}명` : ''} · ${startedText(x)}`)));
