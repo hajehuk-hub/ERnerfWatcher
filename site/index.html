@@ -13,7 +13,7 @@
   --accent:#d9480f; --accent-soft:#fff1ea;
   --warn:#a35200; --warn-soft:#fff4e0; --err:#c92a2a; --err-soft:#fff0f0;
   /* 판정 색 (validate_palette: 밝은 배경 전 쌍 통과, 대비가 낮은 주황은 글자·표로 보완) */
-  --v-likely:#dc3c3d; --v-maybe:#f18a59; --v-hold:#b4b4b4; --v-buff:#257de0;
+  --v-likely:#dc3c3d; --v-maybe:#f18a59; --v-hold:#b4b4b4; --v-buffm:#17a89c; --v-buff:#257de0;
   --grid:#e7e7e7; --axis:#c2c2c2; --ink2:#666;
 }
 *{box-sizing:border-box}
@@ -150,10 +150,13 @@ footer{text-align:center;color:var(--muted);font-size:12px;padding:0 20px 30px}
     <section class="card" style="margin-top:16px">
       <h2>이번 패치 예상</h2>
       <p class="desc" id="picks-desc"></p>
-      <div class="sub-h">너프 가능성이 높은 실험체</div>
+      <div class="sub-h">너프 가능성</div>
       <div class="picks" id="picks-nerf"></div>
-      <div class="sub-h">버프 후보</div>
+      <div class="sub-h">버프 가능성</div>
       <div class="picks" id="picks-buff"></div>
+      <div class="sub-h">인기 많지만 RP 낮음</div>
+      <p class="muted small" style="margin:-4px 0 8px">픽률은 높은데 RP는 평균보다 못 버는 실험체예요. 유지하거나 버프가 필요할 수 있어요. 버프 가능성 칸과 겹칠 수 있어요.</p>
+      <div class="picks" id="picks-hot"></div>
       <div id="picks-rare"></div>
     </section>
 
@@ -191,8 +194,9 @@ footer{text-align:center;color:var(--muted);font-size:12px;padding:0 20px 30px}
           <li><b>픽률은 RP와 같은 방향일 때만 크게 반영해요.</b> 많이 고르지만 RP는 평균 이하인 실험체는 '인기 캐릭터'일 뿐 너프 대상으로 보지 않고, 적게 고르지만 RP가 높은 실험체는 버프 대상으로 보지 않아요. RP가 평균이면 픽률을 절반만 반영해요.</li>
           <li>각 항목이 이번 패치 실험체들 사이에서 몇 단계(σ) 위인지로 바꿔요. 이때 판수가 적어서 우연히 생길 수 있는 차이(표본 오차)만큼은 빼고 평균 쪽으로 당겨요. 그래서 판수가 적은 실험체는 점수가 50점 근처에 머물러요. 한 항목은 ±3σ까지만 반영해요.</li>
           <li><b>추세</b> = 직전 패치보다 픽률과 RP가 오른 정도. 두 패치 모두 기록이 충분한 티어만, 티어 비율을 이번 패치에 맞춰서 비교해요. 비교할 기록이 없는 실험체는 추세를 빼고 나머지 항목으로만 점수를 매겨요.</li>
-          <li><b>거의 안 고르는 실험체</b>: 판수가 최소 표본보다 적어도 픽률이 평균의 1/3이 안 되면 '픽률 매우 낮음'으로 따로 보여 줘요. 이번 패치에 한 판도 안 잡힌 실험체는 '기록 없음'이에요. 판수가 적어 RP로는 판단하지 않지만, 픽률이 낮다는 것 자체는 믿을 만해요.</li>
-          <li>비중을 곱해 평균 낸 값을 0~100점으로 바꿔요. 50점이 보통이고, 기준 점수 이상이면 '너프 유력'·'너프 가능', 반대쪽 끝이면 '버프 후보'예요.</li>
+          <li><b>픽률 매우 낮음</b>: 픽률이 평균의 1/3이 안 되는 실험체예요. 판수가 최소 표본보다 적으면 RP로는 판단하지 않고, 이번 패치에 한 판도 안 잡혔으면 '기록 없음'으로 나와요.</li>
+          <li>비중을 곱해 평균 낸 값을 0~100점으로 바꿔요. 50점이 보통이고, 기준 점수 이상이면 '너프 유력'·'너프 가능', 반대쪽 끝이면 '버프 유력'·'버프 가능'이에요.</li>
+          <li><b>인기 많지만 RP 낮음</b>: 픽률이 +1σ 이상인데 RP가 −0.4σ 이하인 실험체예요. 인기 실험체는 숙련도가 낮은 사람도 많이 써서 실제 성능보다 RP가 낮게 나올 수 있어요.</li>
         </ol>
         <p><b>한계</b></p>
         <ul>
@@ -212,8 +216,8 @@ footer{text-align:center;color:var(--muted);font-size:12px;padding:0 20px 30px}
 <script>
 'use strict';
 const $ = s => document.querySelector(s);
-const C = { likely: 'var(--v-likely)', maybe: 'var(--v-maybe)', hold: 'var(--v-hold)', buff: 'var(--v-buff)', thin: 'var(--v-hold)', rare: 'var(--v-buff)', none: 'var(--v-hold)' };
-const VERDICT = { likely: '너프 유력', maybe: '너프 가능', hold: '관망', buff: '버프 후보', thin: '표본 부족', rare: '픽률 매우 낮음', none: '기록 없음' };
+const C = { likely: 'var(--v-likely)', maybe: 'var(--v-maybe)', hold: 'var(--v-hold)', buffm: 'var(--v-buffm)', buff: 'var(--v-buff)', thin: 'var(--v-hold)', rare: 'var(--v-buff)', none: 'var(--v-hold)' };
+const VERDICT = { likely: '너프 유력', maybe: '너프 가능', hold: '관망', buffm: '버프 가능', buff: '버프 유력', thin: '표본 부족', rare: '픽률 매우 낮음', none: '기록 없음' };
 const isNum = v => typeof v === 'number' && Number.isFinite(v);
 const DEFAULT_W = { pick: 0.8, rp: 1.2, win: 0, trend: 0.4, minN: 50, likely: 78, maybe: 65 };
 const W_SPEC = [
@@ -222,8 +226,8 @@ const W_SPEC = [
   { k: 'trend', name: '추세 비중', min: 0, max: 2, step: 0.1, hint: '직전 패치보다 픽률·RP가 오른 정도' },
   { k: 'win', name: '1위 비율 비중', min: 0, max: 2, step: 0.1, hint: '기본은 0 (참고용)' },
   { k: 'minN', name: '최소 표본 (판)', min: 10, max: 500, step: 10, hint: '이보다 적으면 판정하지 않아요' },
-  { k: 'likely', name: '너프 유력 기준 (점)', min: 55, max: 95, step: 1, hint: '버프 후보는 100에서 이 값을 뺀 점수 이하' },
-  { k: 'maybe', name: '너프 가능 기준 (점)', min: 50, max: 90, step: 1, hint: '이 점수 이상이면 너프 가능' },
+  { k: 'likely', name: '너프 유력 기준 (점)', min: 55, max: 95, step: 1, hint: '버프 유력은 100에서 이 값을 뺀 점수 이하' },
+  { k: 'maybe', name: '너프 가능 기준 (점)', min: 50, max: 90, step: 1, hint: '버프 가능은 100에서 이 값을 뺀 점수 이하' },
 ];
 let DATA = null, W = loadWeights(), VIEW = { sort: 'score', dir: -1 }, RESULT = null;
 
@@ -387,14 +391,16 @@ function compute(){
     const raw = wsum > 0 ? (W.pick * u.pickTerm + W.rp * u.zRP + W.win * u.zWin + (u.hasTrend ? W.trend * u.zTrend : 0)) / wsum : 0;
     u.score = Math.round(100 / (1 + Math.exp(-2 * raw)));
     // few games but picked less than a third of the average: the low pick rate itself is reliable, the RP is not
-    u.verdict = u.n < minN ? (u.pick * U < 1 / 3 ? 'rare' : 'thin') : u.score >= W.likely ? 'likely' : u.score >= W.maybe ? 'maybe' : u.score <= 100 - W.likely ? 'buff' : 'hold';
+    u.verdict = u.n < minN ? (u.pick * U < 1 / 3 ? 'rare' : 'thin') : u.score >= W.likely ? 'likely' : u.score >= W.maybe ? 'maybe' : u.score <= 100 - W.likely ? 'buff' : u.score <= 100 - W.maybe ? 'buffm' : 'hold';
+    u.hot = u.n >= minN && u.zPick >= 1 && u.zRP <= -0.4;  // 인기 많지만 RP 낮음
+    u.low = u.pick * U < 1 / 3;                           // 픽률이 평균의 1/3 미만
     u.name = unitName(u.ch, u.w);
   }
   if(roster){
     for(const c of roster){
       if(mP.has(String(c))) continue;
       all.push({ key: String(c), ch: c, w: undefined, n: 0, pick: 0, avgRP: NaN, plusRate: NaN, winRate: NaN, top3: NaN, avgRank: NaN,
-        score: NaN, zPick: NaN, zRP: NaN, zWin: NaN, zTrend: 0, hasTrend: false, pickTerm: NaN, verdict: 'none', name: unitName(c) });
+        score: NaN, zPick: NaN, zRP: NaN, zWin: NaN, zTrend: 0, hasTrend: false, pickTerm: NaN, hot: false, low: true, verdict: 'none', name: unitName(c) });
     }
   }
   RESULT = { P, B, aP, all, elig, unit, metric, U, tiers, trendTiers };
@@ -404,6 +410,10 @@ function compute(){
 function vColor(v){ return C[v]; }
 function verdictEl(v){ return el('span', { class: 'verdict', style: `--c:${vColor(v)}` }, VERDICT[v]); }
 function why(u){
+  if(u.hot){
+    const t = u.hasTrend && W.trend > 0 && Math.abs(u.zTrend) >= 0.4 ? (u.zTrend > 0 ? ' · 상승세' : ' · 하락세') : '';
+    return `픽률 높음 · ${RESULT.metric === 'plus' ? 'RP 획득률' : 'RP'} ${u.zRP <= -1 ? '' : '약간 '}낮음${t}`;
+  }
   // the factors that push this score up (or down for low scores), strongest first
   const up = u.score >= 50, plus = RESULT.metric === 'plus';
   const f = [['픽률', u.pickTerm, W.pick], [plus ? 'RP 획득률' : 'RP', u.zRP, W.rp], ['1위 비율', u.zWin, W.win]];
@@ -422,7 +432,7 @@ function renderTiles(){
   const minors = P.minors && P.minors.length ? ` · 핫픽스 ${P.minors.map(m => P.key + '.' + m).join(', ')}` : '';
   t.append(
     tile('표본 경기', P.games.toLocaleString('ko-KR') + '판', `${(() => { const o = (P.sources || {}), old = (o.random || 0) + (o.seed || 0); return old ? `전체 수집 ${(o.all || 0).toLocaleString('ko-KR')} · 예전 표본 ${old.toLocaleString('ko-KR')} · ` : ''; })()}${day(P.from)} ~ ${day(P.to)}${minors}`),
-    tile('참가 기록 (선택한 티어)', aP.N.toLocaleString('ko-KR') + '개', `판정한 ${RESULT.unit === 'weapon' ? '조합' : '실험체'} ${elig.length}개${(() => { const r = RESULT.all.filter(u => u.verdict === 'rare' || u.verdict === 'none').length; return r ? ` · 거의 안 고름 ${r}개` : ''; })()}`),
+    tile('참가 기록 (선택한 티어)', aP.N.toLocaleString('ko-KR') + '개', `판정한 ${RESULT.unit === 'weapon' ? '조합' : '실험체'} ${elig.length}개${(() => { const r = RESULT.all.filter(u => u.low).length; return r ? ` · 픽률 매우 낮음 ${r}개` : ''; })()}`),
     tile('평균 RP 획득량', signed(aP.mu), `RP 획득률 ${pct(aP.plusRate)}`),
     tile('비교 패치 (추세)', B ? B.key : '없음',
       !B ? '직전 패치 기록이 아직 없어요'
@@ -435,7 +445,8 @@ function renderTiles(){
 function renderPicks(){
   const list = RESULT.elig.slice().sort((a, b) => b.score - a.score);
   const nerf = list.filter(u => u.verdict === 'likely' || u.verdict === 'maybe').slice(0, 8);
-  const buff = list.filter(u => u.verdict === 'buff').reverse().slice(0, 4);
+  const buff = list.filter(u => u.verdict === 'buff' || u.verdict === 'buffm').reverse().slice(0, 8);
+  const hot = list.filter(u => u.hot).sort((a, b) => a.zRP - b.zRP).slice(0, 8);
   $('#picks-desc').textContent = `${RESULT.P.key} 패치 기록으로 계산했어요. 점수가 높을수록 다음 패치에서 너프될 가능성이 높다고 봐요.`;
   const card = u => el('div', { class: 'pick', title: '표에서 보기', onclick: () => focusRow(u.key) },
     el('div', { class: 'top' }, el('span', { class: 'name' }, u.name), el('span', { class: 'score' }, u.score)),
@@ -446,15 +457,17 @@ function renderPicks(){
   const a = $('#picks-nerf'); a.textContent = '';
   if(nerf.length) a.append(...nerf.map(card)); else a.append(el('p', { class: 'muted small' }, '기준 점수를 넘는 실험체가 없어요.'));
   const b = $('#picks-buff'); b.textContent = '';
-  if(buff.length) b.append(...buff.map(card)); else b.append(el('p', { class: 'muted small' }, '버프 후보 기준에 드는 실험체가 없어요.'));
-  // characters almost nobody picks: too few games to judge by RP, but the low pick rate itself is reliable
-  const rare = RESULT.all.filter(u => u.verdict === 'rare' || u.verdict === 'none').sort((x, y) => x.pick - y.pick || x.name.localeCompare(y.name, 'ko'));
+  if(buff.length) b.append(...buff.map(card)); else b.append(el('p', { class: 'muted small' }, '버프 기준에 드는 실험체가 없어요.'));
+  const h = $('#picks-hot'); h.textContent = '';
+  if(hot.length) h.append(...hot.map(card)); else h.append(el('p', { class: 'muted small' }, '지금은 해당하는 실험체가 없어요.'));
+  // rarely picked, whatever the number of games. With too few games the RP is not judged, but the low pick rate is reliable
+  const rare = RESULT.all.filter(u => u.low).sort((x, y) => x.pick - y.pick || x.name.localeCompare(y.name, 'ko'));
   const r = $('#picks-rare'); r.textContent = '';
-  if(rare.length){
-    r.append(el('div', { class: 'sub-h' }, `거의 안 고르는 실험체 ${rare.length}${RESULT.unit === 'weapon' ? '개' : '명'}`),
-      el('p', { class: 'muted small', style: 'margin:-4px 0 8px' }, `픽률이 평균(${fmt(100 / RESULT.U, 2)}%)의 1/3도 안 되는데 판수가 ${W.minN}판보다 적어서, RP로는 판단을 보류한 ${RESULT.unit === 'weapon' ? '조합이에요' : '실험체예요'}. 누르면 표에서 찾아줘요.`),
-      el('div', { class: 'row' }, rare.map(u => el('button', { type: 'button', class: 'chip', onclick: () => focusRow(u.key) }, u.name, el('span', { class: 'muted' }, u.verdict === 'none' ? '기록 없음' : pct(u.pick, 2))))));
-  }
+  r.append(el('div', { class: 'sub-h' }, `픽률 매우 낮음${rare.length ? ` ${rare.length}${RESULT.unit === 'weapon' ? '개' : '명'}` : ''}`),
+    el('p', { class: 'muted small', style: 'margin:-4px 0 8px' }, `픽률이 평균(${fmt(100 / RESULT.U, 2)}%)의 1/3도 안 되는 ${RESULT.unit === 'weapon' ? '조합이에요' : '실험체예요'}. 판수가 ${W.minN}판보다 적으면 RP로는 판단하지 않아요. 누르면 표에서 찾아줘요.`),
+    rare.length ? el('div', { class: 'row' }, rare.map(u => el('button', { type: 'button', class: 'chip', onclick: () => focusRow(u.key) }, u.name,
+      el('span', { class: 'muted' }, u.verdict === 'none' ? '기록 없음' : pct(u.pick, 2) + (u.n >= W.minN ? ' · ' + VERDICT[u.verdict] : '')))))
+      : el('p', { class: 'muted small' }, '지금은 해당하는 실험체가 없어요.'));
 }
 
 function niceTicks(lo, hi, count = 5){
@@ -469,7 +482,7 @@ function renderChart(){
   const box = $('#chart'); box.textContent = '';
   const pts = RESULT.elig;
   const lg = $('#legend'); lg.textContent = '';
-  for(const v of ['likely', 'maybe', 'hold', 'buff']) lg.append(el('span', {}, el('i', { style: `background:${vColor(v)}` }), VERDICT[v]));
+  for(const v of ['likely', 'maybe', 'hold', 'buffm', 'buff']) lg.append(el('span', {}, el('i', { style: `background:${vColor(v)}` }), VERDICT[v]));
   if(pts.length < 2){ box.append(el('p', { class: 'muted small' }, '최소 표본을 넘는 실험체가 2개 이상 있어야 그릴 수 있어요.')); return; }
   const plus = RESULT.metric === 'plus';
   const yv = u => plus ? u.plusRate * 100 : u.avgRP;
@@ -495,7 +508,7 @@ function renderChart(){
   const r2 = svg('text', { x: width - m.r - 4, y: Y(avgY) - 6, 'text-anchor': 'end' }); r2.textContent = plus ? `평균 ${fmt(avgY, 1)}%` : `평균 ${signed(avgY)}`; s.append(r2);
 
   // dots: neutral first so colored ones sit on top
-  const order = { hold: 0, buff: 1, maybe: 2, likely: 3 };
+  const order = { hold: 0, buffm: 1, buff: 2, maybe: 3, likely: 4 };
   const sorted = pts.slice().sort((a, b) => order[a.verdict] - order[b.verdict] || a.score - b.score);
   const tip = $('#tip');
   for(const u of sorted){
@@ -511,7 +524,7 @@ function renderChart(){
   // direct labels: highest scores + lowest, skip on collision
   const boxes = [];
   const want = pts.slice().sort((a, b) => b.score - a.score);
-  const pick = [...want.slice(0, 6), ...want.slice(-2).filter(u => u.verdict === 'buff')];
+  const pick = [...want.slice(0, 6), ...want.slice(-2).filter(u => u.verdict === 'buff' || u.verdict === 'buffm')];
   const dotBoxes = pts.map(u => ({ x: X(u.pick * 100) - 5, y: Y(yv(u)) - 5, w: 10, h: 10 }));
   const overlaps = b => [...boxes, ...dotBoxes].some(o => b.x < o.x + o.w && b.x + b.w > o.x && b.y < o.y + o.h && b.y + b.h > o.y);
   for(const u of pick){
