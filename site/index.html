@@ -56,7 +56,7 @@ label{cursor:pointer;user-select:none}
 
 /* top picks */
 .picks{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:10px}
-.pick{border:1px solid var(--line);border-radius:9px;padding:10px 12px;cursor:pointer;background:#fff}
+.pick{display:flex;flex-direction:column;border:1px solid var(--line);border-radius:9px;padding:10px 12px;cursor:pointer;background:#fff}
 .pick:hover{border-color:#c8ccd2}
 .pick .top{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
 .pick .name{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -64,6 +64,7 @@ label{cursor:pointer;user-select:none}
 .pick .stats{display:grid;grid-template-columns:auto auto 1fr;gap:1px 8px;margin-top:6px;font-size:12px;color:var(--muted)}
 .pick .stats .gap{color:#9aa1ad}
 .pick .stats b{color:var(--ink);font-variant-numeric:tabular-nums;text-align:right}
+.pick .meter{margin-top:auto} .pick .stats{margin-bottom:8px}
 .meter{height:6px;border-radius:999px;margin-top:8px;overflow:hidden}
 .meter > i{display:block;height:100%;border-radius:999px}
 .sub-h{font-size:13px;font-weight:600;margin:14px 0 8px}
@@ -527,8 +528,9 @@ function statsEl(u){
     row('픽률', pct(u.pick, 2), gap((u.pick - 1 / RESULT.U) * 100, 2, '%p')),
     plus ? row('RP 획득률', pct(u.plusRate), gap((u.plusRate - A.plusRate) * 100, 1, '%p')) : row('RP', signed(u.avgRP), gap(u.avgRP - A.mu, 1)),
     row('승률', pct(u.winRate), gap((u.winRate - A.winRate) * 100, 1, '%p')),
-    u.hasTrend && W.trend > 0 ? row('추세', Math.abs(u.zTrend) < 0.4 ? '비슷' : u.zTrend > 0 ? '상승' : '하락', '직전 패치보다') : null,
-    u.n < FEW ? row('판수', `${u.n}판`, '적어서 불확실') : null);
+    // every card has the same rows, so cards side by side line up; each note has to make sense on its own
+    W.trend > 0 && RESULT.B ? (u.hasTrend ? row('추세', Math.abs(u.zTrend) < 0.4 ? '비슷' : u.zTrend > 0 ? '상승' : '하락', `${RESULT.B.key} 대비`) : row('추세', '–', `${RESULT.B.key} 기록 부족`)) : null,
+    row('판수', `${u.n.toLocaleString('ko-KR')}판`, u.n < FEW ? '표본 적음' : ''));
 }
 
 // hotfixes of a patch, oldest first, from the official posts (the API gives every game of a patch the same version number)
