@@ -123,6 +123,11 @@ td .skin{margin-left:6px}
 #chart svg{display:block;width:100%;height:auto;overflow:visible}
 #chart text{font:12px system-ui,-apple-system,"Segoe UI","Malgun Gothic",sans-serif;fill:var(--ink2)}
 #chart .dlabel{fill:var(--ink);font-size:12px;paint-order:stroke;stroke:#fff;stroke-width:3px;stroke-linejoin:round}
+#m-search,#t-search{width:140px}
+#t-desc{margin-top:8px}
+@media (max-width:560px){#table-card .row .row label{order:1}}
+#m-note{margin:6px 0 0}
+#chart .dot.dim{opacity:.13}
 #chart .dot{stroke:#fff;stroke-width:2;pointer-events:none}
 #chart .hit{fill:transparent;cursor:pointer}
 #chart .hit:hover + .dot, #chart .dot.hl{stroke:var(--ink);stroke-width:2}
@@ -158,7 +163,7 @@ tr.flash td{animation:flash 1.6s ease-out}
 tr.thin td{color:var(--muted)}
 .mini{display:inline-block;width:46px;height:6px;border-radius:999px;background:#eef0f3;vertical-align:middle;margin-right:6px;overflow:hidden}
 .mini i{display:block;height:100%;border-radius:999px}
-.up{color:#b42318}.down{color:#1d5fbf}
+.maybe{color:#a3a9b4}.up{color:#b42318}.down{color:#1d5fbf}
 details summary{cursor:pointer;font-weight:600}
 .method p,.method li{color:#374151;font-size:13px}
 .method code{background:#f3f4f6;padding:1px 5px;border-radius:4px;font-size:12px}
@@ -192,7 +197,6 @@ footer b{color:var(--ink)}
         <option value="plus">RP 획득률 (RP를 얻은 판 비율)</option>
       </select>
     </div>
-    <div class="group"><input type="search" id="f-search" placeholder="실험체 검색" enterkeyhint="search" style="width:140px"></div>
   </section>
 
   <div id="content" hidden>
@@ -245,8 +249,9 @@ footer b{color:var(--ink)}
       <p class="desc">오른쪽 위로 갈수록 많이 고르고 RP도 잘 버는 실험체예요. 점선은 평균이에요. 점을 누르면 아래 표에서 찾아줘요. <b>마우스 휠로 확대</b>하고 끌어서 움직일 수 있어요 (휴대폰은 두 손가락). 확대할수록 이름이 더 많이 보여요.</p>
       <div class="row" style="justify-content:space-between">
         <div class="legend" id="legend"></div>
-        <div class="row zoom"><button type="button" id="z-in" aria-label="확대">＋</button><button type="button" id="z-out" aria-label="축소">－</button><button type="button" id="z-reset">전체 보기</button></div>
+        <div class="row zoom"><input type="search" id="m-search" placeholder="지도에서 찾기" aria-label="지도에서 실험체 찾기" enterkeyhint="search"><button type="button" id="z-in" aria-label="확대">＋</button><button type="button" id="z-out" aria-label="축소">－</button><button type="button" id="z-reset">전체 보기</button></div>
       </div>
+      <p class="small muted" id="m-note" hidden></p>
       <div class="chart-wrap"><div id="chart"></div><div class="tip" id="tip"></div></div>
     </section>
 
@@ -263,6 +268,7 @@ footer b{color:var(--ink)}
       <div class="row" style="justify-content:space-between">
         <h2>전체 표</h2>
         <div class="row">
+          <input type="search" id="t-search" placeholder="표에서 찾기" aria-label="표에서 실험체 찾기" enterkeyhint="search">
           <label class="small muted"><input type="checkbox" id="f-thin"> 표본이 적은 것도 보기</label>
           <button type="button" class="chip" id="t-reset" title="정렬, 검색, 표본 보기를 처음 상태로 돌려요">↺ 초기화</button>
         </div>
@@ -292,6 +298,7 @@ footer b{color:var(--ink)}
           <li>티어는 경기 전 RP → 팀 평균 RP → 참가자 한 명의 현재 RP 순서로, 있는 값으로 나눠요. 그래서 경계 근처는 옆 티어로 들어갈 수 있어요.</li>
           <li><b>IN1000</b>은 경기 전 RP가 그때의 전체 1000위 컷 이상이던 사람만 따로 센 기록이에요. 미스릴 이상 같은 원래 티어에도 똑같이 들어 있어요. 2026년 12월 말부터 모으기 시작해서 그 전 경기는 빠져 있어요.</li>
           <li>'실험체+무기'로 볼 때 알렉스는 한 판에 무기를 바꿔 가며 쓰기 때문에 무기별로 나누지 않고 하나로 합쳐요.</li>
+          <li>표의 <b>픽률 변화·RP 변화</b>는 판수로 계산한 우연의 범위(99%)를 넘을 때만 색이 들어와요. 회색은 실제로는 그대로인데 운으로 그렇게 보일 수 있는 변화예요. 경기가 쌓이면 더 작은 변화도 색이 들어와요.</li>
           <li><b>새 스킨</b> 표시는 그 패치의 공식 패치노트에 새 스킨이 나온 실험체예요. 스킨을 써 보려고 고르는 사람이 많으면 픽률은 높게, RP는 낮게 나올 수 있어요. 점수에서 따로 빼지는 않으니 며칠 지나 가라앉는지 같이 봐 주세요.</li>
           <li>팀 게임이라 한 실험체의 성적에 팀원 영향이 섞여 있어요.</li>
           <li>핫픽스(예: 13.3a)는 같은 패치로 합쳐서 세요. 핫픽스로 바뀐 실험체는 이전 기록이 섞여 있어요.</li>
@@ -502,7 +509,8 @@ function compute(){
     const t = trendBy.get(u.key);
     u.zTrend = t ? clamp((zTP(t) + zTR(t)) / 2, -3, 3) : 0;
     u.hasTrend = !!t;
-    if(t){ u.dPickPrev = t.pc.pick - t.b.pick; u.dRPPrev = metric === 'plus' ? t.pc.plusRate - t.b.plusRate : t.pc.avgRP - t.b.avgRP; }
+    if(t){ u.dPickPrev = t.pc.pick - t.b.pick; u.dRPPrev = metric === 'plus' ? t.pc.plusRate - t.b.plusRate : t.pc.avgRP - t.b.avgRP;
+      u.surePick = Math.abs(t.tp) > SURE * Math.sqrt(t.vtp); u.sureRP = Math.abs(u.dRPPrev) > SURE * Math.sqrt(t.vtr); }
     // pick rate counts toward a nerf only as far as RP agrees: fully from average RP up (popular characters are played by
     // everyone, so holding the average is already strong), less below it, not at all from -1 sigma down (popular but weak),
     // and a rarely picked but strong one is not a buff target. (RP 비중이 0이면 픽률을 그대로 써요)
@@ -550,6 +558,9 @@ function skinEl(ch){
   return el('span', { class: 'skin', title: `${RESULT.P.key} 새 스킨: ${l.map(s => s[1]).join(', ')}${use === null ? '' : ` · 이 실험체를 고른 판의 ${pct(use, 0)}가 새 스킨`}` }, '새 스킨');
 }
 // the numbers behind a score, always all of them: value + how far it is from the average of the chosen range
+// a change from the last patch counts as real only when luck alone would make one that big less than 1 time in 100
+// (at 1 in 20, about six of the ~115 rows would light up by luck)
+const SURE = 2.576;
 const FEW = 200;   // fewer games than this: say so on the card
 function statsEl(u){
   const plus = RESULT.metric === 'plus', A = RESULT.aP;
@@ -838,6 +849,11 @@ function renderChart(){
   $('#z-out').disabled = $('#z-reset').disabled = !zoomed;
   $('#z-in').disabled = zoomed && (MAP.full.x1 - MAP.full.x0) / (V.x1 - V.x0) >= ZOOM_MAX - 0.01;
   const shown = pts.filter(u => inside(u.pick * 100, V.x0, V.x1) && inside(yv(u), V.y0, V.y1));
+  // searching: the found dots stay, the others fade
+  const mq = plain($('#m-search').value), found = mq ? pts.filter(u => plain(u.name).includes(mq)) : [], isHit = u => found.includes(u), note = $('#m-note');
+  if(found.length && zoomed && !found.some(u => shown.includes(u))){ MAP.view = null; return renderChart(); }   // it's outside the zoomed part
+  note.hidden = !mq || found.length > 0;
+  note.textContent = RESULT.all.some(u => plain(u.name).includes(mq)) ? '찾는 실험체는 판수가 적어서 지도에 없어요. 아래 표에서 찾아보세요.' : '이름이 맞는 실험체가 없어요.';
   const tickD = step => step >= 1 && Math.abs(step % 1) < 1e-9 ? 0 : step >= 0.1 && Math.abs(step * 10 % 1) < 1e-9 ? 1 : 2;
   const xD = zoomed && xT.length > 1 ? tickD(xT[1] - xT[0]) : null, yD = zoomed && yT.length > 1 ? tickD(yT[1] - yT[0]) : null;
   const s = svg('svg', { viewBox: `0 0 ${width} ${height}`, role: 'img', 'aria-label': '픽률과 RP 산점도. 같은 값이 아래 표에 있어요.' });
@@ -856,12 +872,12 @@ function renderChart(){
 
   // dots: neutral first so colored ones sit on top
   const order = { hold: 0, buffm: 1, buff: 2, maybe: 3, likely: 4 };
-  const sorted = shown.slice().sort((a, b) => order[a.verdict] - order[b.verdict] || a.score - b.score);
+  const sorted = shown.slice().sort((a, b) => isHit(a) - isHit(b) || order[a.verdict] - order[b.verdict] || a.score - b.score);
   const tip = $('#tip');
   for(const u of sorted){
     const cx = X(u.pick * 100), cy = Y(yv(u));
     const hit = svg('circle', { cx, cy, r: 12, class: 'hit', 'data-key': u.key });
-    const dot = svg('circle', { cx, cy, r: 5, class: 'dot' + (u.key === MAP.hl ? ' hl' : ''), fill: vColor(u.verdict), 'data-key': u.key });
+    const dot = svg('circle', { cx, cy, r: 5, class: 'dot' + (isHit(u) || (!found.length && u.key === MAP.hl) ? ' hl' : '') + (found.length && !isHit(u) ? ' dim' : ''), fill: vColor(u.verdict), 'data-key': u.key });
     hit.addEventListener('pointerenter', () => showTip(u, cx, cy, width));
     hit.addEventListener('pointerleave', () => { tip.style.display = 'none'; });
     hit.addEventListener('click', () => focusRow(u.key));
@@ -871,8 +887,8 @@ function renderChart(){
   // direct labels: highest scores + lowest, skip on collision. Zoomed in: every dot in view, the clearest verdicts first
   const boxes = [seeX && r1, seeY && r2].filter(Boolean).map(t => { const b = t.getBBox(); return { x: b.x, y: b.y, w: b.width, h: b.height }; }); // names keep clear of the average labels
   const want = pts.slice().sort((a, b) => b.score - a.score);
-  const pick = zoomed ? shown.slice().sort((a, b) => Math.abs(b.score - 50) - Math.abs(a.score - 50)) : [...want.slice(0, 6), ...want.slice(-2).filter(u => u.verdict === 'buff' || u.verdict === 'buffm')];
-  const dotBoxes = shown.map(u => ({ x: X(u.pick * 100) - 5, y: Y(yv(u)) - 5, w: 10, h: 10 }));
+  const pick = found.length ? found.filter(u => shown.includes(u)) : zoomed ? shown.slice().sort((a, b) => Math.abs(b.score - 50) - Math.abs(a.score - 50)) : [...want.slice(0, 6), ...want.slice(-2).filter(u => u.verdict === 'buff' || u.verdict === 'buffm')];
+  const dotBoxes = (found.length ? pick : shown).map(u => ({ x: X(u.pick * 100) - 5, y: Y(yv(u)) - 5, w: 10, h: 10 }));
   const overlaps = b => [...boxes, ...dotBoxes].some(o => b.x < o.x + o.w && b.x + b.w > o.x && b.y < o.y + o.h && b.y + b.h > o.y);
   for(const u of pick){
     const cx = X(u.pick * 100), cy = Y(yv(u));
@@ -887,6 +903,7 @@ function renderChart(){
       if(overlaps(b)) continue;
       t.setAttribute('x', x); t.setAttribute('y', y); boxes.push(b); placed = true; break;
     }
+    if(!placed && found.length && found.length <= 6){ t.setAttribute('x', clamp(cx + 9, m.l, width - m.r - w)); t.setAttribute('y', cy + 4); placed = true; }   // what was searched for always has its name
     if(!placed) t.remove();
   }
 }
@@ -932,26 +949,28 @@ const COLS = [
   { k: 'top3', name: 'TOP 3', v: u => u.top3, f: v => pct(v) },
   { k: 'avgRank', name: '평균 순위', v: u => u.avgRank, f: v => fmt(v, 2) },
   { k: 'n', name: '판수', v: u => u.n, f: v => v.toLocaleString('ko-KR') },
-  { k: 'dPick', name: '픽률 변화', v: u => u.hasTrend ? u.dPickPrev : -Infinity, cell: u => deltaCell(u.hasTrend ? u.dPickPrev * 100 : NaN, 2, '%p') },
-  { k: 'dRP', name: 'RP 변화', v: u => u.hasTrend ? u.dRPPrev : -Infinity, cell: u => deltaCell(u.hasTrend ? (RESULT.metric === 'plus' ? u.dRPPrev * 100 : u.dRPPrev) : NaN, 1, RESULT.metric === 'plus' ? '%p' : '') },
+  { k: 'dPick', name: '픽률 변화', v: u => u.hasTrend ? u.dPickPrev : -Infinity, cell: u => deltaCell(u.hasTrend ? u.dPickPrev * 100 : NaN, 2, '%p', u.surePick) },
+  { k: 'dRP', name: 'RP 변화', v: u => u.hasTrend ? u.dRPPrev : -Infinity, cell: u => deltaCell(u.hasTrend ? (RESULT.metric === 'plus' ? u.dRPPrev * 100 : u.dRPPrev) : NaN, 1, RESULT.metric === 'plus' ? '%p' : '', u.sureRP) },
 ];
-function deltaCell(v, d, unit){
+function deltaCell(v, d, unit, sure){
   if(!Number.isFinite(v)) return el('td', { class: 'muted' }, '–');
-  return el('td', { class: v > 0 ? 'up' : v < 0 ? 'down' : '' }, (v > 0 ? '▲ ' : v < 0 ? '▼ ' : '') + fmt(Math.abs(v), d) + unit);
+  return el('td', { class: !sure ? 'maybe' : v > 0 ? 'up' : 'down', title: sure ? null : '판수에 비해 작은 변화라 우연일 수 있어요' }, (v > 0 ? '▲ ' : v < 0 ? '▼ ' : '') + fmt(Math.abs(v), d) + unit);
 }
 
+// "데비&마를렌 양손검" also finds "데비&마를렌 · 양손검"
+const plain = t => String(t).toLowerCase().replace(/[\s·]/g, '');
 function renderTable(){
-  const t = $('#table'), q = $('#f-search').value.trim().toLowerCase();
+  const t = $('#table'), q = plain($('#t-search').value);
   const desc = $('#t-desc'), than = RESULT.B ? RESULT.B.key : '직전 패치'; desc.textContent = '';
-  desc.append(el('span', { class: 'up' }, '▲'), ` ${than}보다 올랐어요 · `, el('span', { class: 'down' }, '▼'), ` ${than}보다 내렸어요 · – 비교할 기록이 없어요. 제목을 누르면 그 값으로 정렬되고, 옆의 ↓↑는 정렬 방향이에요.`);
-  $('#t-reset').disabled = VIEW.sort === 'score' && VIEW.dir === -1 && !$('#f-search').value && !$('#f-thin').checked;
+  desc.append(el('span', { class: 'up' }, '▲'), ` ${than}보다 올랐어요 · `, el('span', { class: 'down' }, '▼'), ` ${than}보다 내렸어요 · `, el('span', { class: 'maybe' }, '▲▼ 회색'), '은 우연일 수 있는 변화예요 · – 비교할 기록이 없어요', el('br'), '제목을 누르면 그 값으로 정렬되고, 옆의 ↓↑는 정렬 방향이에요.');
+  $('#t-reset').disabled = VIEW.sort === 'score' && VIEW.dir === -1 && !$('#t-search').value && !$('#f-thin').checked;
   const showThin = $('#f-thin').checked;
   const judged = u => u.verdict !== 'thin' && u.verdict !== 'rare' && u.verdict !== 'none';
   const ranked = RESULT.all.filter(judged).sort((a, b) => b.score - a.score);
   ranked.forEach((u, i) => u._rank = i + 1);
   for(const u of RESULT.all) if(!judged(u)) u._rank = '–';
   let rows = RESULT.all.filter(u => showThin || q || u.verdict !== 'thin');  // a search by name finds small samples too
-  if(q) rows = rows.filter(u => u.name.toLowerCase().includes(q));
+  if(q) rows = rows.filter(u => plain(u.name).includes(q));
   const col = COLS.find(c => c.k === VIEW.sort) || COLS[2];
   rows.sort((a, b) => {
     if(VIEW.sort === 'rank'){ const x = typeof a._rank === 'number' ? a._rank : 1e9, y = typeof b._rank === 'number' ? b._rank : 1e9; return (x - y) * -VIEW.dir; }
@@ -970,13 +989,8 @@ function renderTable(){
   if(!rows.length) body.append(el('tr', {}, el('td', { colspan: COLS.length, class: 'muted', style: 'text-align:center' }, '조건에 맞는 실험체가 없어요.')));
 }
 
-function scrollToTable(){
-  const f = $('#filters'), stuck = getComputedStyle(f).position === 'sticky' ? f.offsetHeight : 0;  // the filter bar stays on top of the page
-  const y = $('#table-card').getBoundingClientRect().top + scrollY - stuck - 12;
-  window.scrollTo({ top: Math.max(0, y), behavior: 'smooth' });
-}
 function focusRow(key){
-  if($('#f-search').value){ $('#f-search').value = ''; renderTable(); }
+  if($('#t-search').value){ $('#t-search').value = ''; renderTable(); }
   let tr = document.querySelector(`#table tbody tr[data-key="${CSS.escape(key)}"]`);
   if(!tr && !$('#f-thin').checked){ $('#f-thin').checked = true; renderTable(); tr = document.querySelector(`#table tbody tr[data-key="${CSS.escape(key)}"]`); }
   if(!tr) return;
@@ -1083,13 +1097,11 @@ function setupFilters(){
   document.querySelector('input[name=unit]:checked').parentElement.classList.add('active');
   ps.addEventListener('change', update);
   $('#f-metric').addEventListener('change', update);
-  // searching jumps down to the table, a moment after typing stops (or right away with Enter)
-  let sw; const jump = () => { clearTimeout(sw); if($('#f-search').value.trim() && document.querySelector('#table tbody tr[data-key]')) scrollToTable(); };
-  $('#f-search').addEventListener('input', () => { renderTable(); clearTimeout(sw); sw = setTimeout(jump, 450); });
-  $('#f-search').addEventListener('keydown', e => { if(e.key === 'Enter') setTimeout(jump, 0); });
+  $('#t-search').addEventListener('input', renderTable);
   $('#f-thin').addEventListener('change', renderTable);
-  $('#t-reset').addEventListener('click', () => { clearTimeout(sw); VIEW.sort = 'score'; VIEW.dir = -1; $('#f-search').value = ''; $('#f-thin').checked = false; renderTable(); $('.table-wrap').scrollLeft = 0; });
+  $('#t-reset').addEventListener('click', () => { VIEW.sort = 'score'; VIEW.dir = -1; $('#t-search').value = ''; $('#f-thin').checked = false; renderTable(); $('.table-wrap').scrollLeft = 0; });
   $('#w-reset').addEventListener('click', () => { W = { ...DEFAULT_W }; saveWeights(); syncSliders(); update(); });
+  $('#m-search').addEventListener('input', renderChart);
   setupZoom();
   let rz; window.addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(renderChart, 150); });
 }
@@ -1113,6 +1125,8 @@ async function main(){
     st.textContent = '아직 모은 경기가 없어요. 다음 수집이 끝나면 결과가 나와요.';
     return;
   }
+  // a finished patch with hardly any games can't be judged or compared with: leave it out (the newest one always shows, it is still filling up)
+  DATA.patches = DATA.patches.filter((p, i) => i === 0 || p.games >= 300);
   for(const p of DATA.patches) if(p.top) for(const r of p.top.rows) p.rows.push([TOP, ...r]);
   // list only characters seen in at least one recorded game
   const played = new Set(DATA.patches.flatMap(p => p.rows.map(r => r[1])));
