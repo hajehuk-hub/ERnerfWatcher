@@ -360,6 +360,9 @@ async function main(){
     if(e.fatal) throw e;
     log(`  실험체 목록은 이번엔 건너뛰어요 (${e.message})`);
   }
+  // 한국어 이름이 있는 실험체만 명단에 넣어요 (새 실험체는 이름이 생기면 자동으로 들어와요)
+  const named = state.meta.names || {};
+  if(roster){ roster = roster.filter(c => named[c]); state.meta.roster = roster; }
 
   const hhmm = t => new Date(t).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false });
   const seen = {};
