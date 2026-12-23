@@ -274,7 +274,7 @@ footer b{color:var(--ink)}
           <li><b>IN1000</b>은 경기 전 RP가 그때의 전체 1000위 컷 이상이던 사람만 따로 센 기록이에요. 미스릴 이상 같은 원래 티어에도 똑같이 들어 있어요. 2026년 12월 말부터 모으기 시작해서 그 전 경기는 빠져 있어요.</li>
           <li>'실험체+무기'로 볼 때 알렉스는 한 판에 무기를 바꿔 가며 쓰기 때문에 무기별로 나누지 않고 하나로 합쳐요.</li>
           <li>팀 게임이라 한 실험체의 성적에 팀원 영향이 섞여 있어요.</li>
-          <li>핫픽스(예: 13.3.1)는 같은 패치로 합쳐서 세요. 핫픽스로 바뀐 실험체는 이전 기록이 섞여 있어요.</li>
+          <li>핫픽스(예: 13.3a)는 같은 패치로 합쳐서 세요. 핫픽스로 바뀐 실험체는 이전 기록이 섞여 있어요.</li>
           <li>실제 밸런스 조정에는 대회 성적, 낮은 티어 통계, 체감, 신규 실험체 같은 다른 이유도 들어가요. 이 점수는 참고용이에요.</li>
         </ul>
       </details>
@@ -531,11 +531,13 @@ function statsEl(u){
     u.n < FEW ? row('판수', `${u.n}판`, '적어서 불확실') : null);
 }
 
+// hotfixes of a patch, oldest first, from the official posts (the API gives every game of a patch the same version number)
+const hotfixes = key => (Array.isArray(DATA.notes) ? DATA.notes : []).filter(n => n && n.patch === key && /핫픽스$/.test(n.name)).sort((a, b) => a.id - b.id);
 function renderTiles(){
   const { P, B, aP, elig } = RESULT;
   const t = $('#tiles'); t.textContent = '';
   const tile = (label, value, sub) => el('div', { class: 'tile' }, el('div', { class: 'label' }, label), el('div', { class: 'value' }, value), sub ? el('div', { class: 'sub' }, sub) : null);
-  const minors = P.minors && P.minors.length ? ` · 핫픽스 ${P.minors.map(m => P.key + '.' + m).join(', ')}` : '';
+  const fixes = hotfixes(P.key).map(n => n.name.replace(/\s*핫픽스$/, '')), minors = fixes.length ? ` · 핫픽스 ${fixes.join(', ')}` : '';
   t.append(
     tile('표본 경기', P.games.toLocaleString('ko-KR') + '판', `${(() => { const o = (P.sources || {}), old = (o.random || 0) + (o.seed || 0); return old ? `전체 수집 ${(o.all || 0).toLocaleString('ko-KR')} · 예전 표본 ${old.toLocaleString('ko-KR')} · ` : ''; })()}${day(P.from)} ~ ${day(P.to)}${minors}`),
     tile('참가 기록 (선택한 티어)', aP.N.toLocaleString('ko-KR') + '개', `판정한 ${RESULT.unit === 'weapon' ? '조합' : '실험체'} ${elig.length}개${(() => { const r = RESULT.all.filter(u => u.low).length; return r ? ` · 픽률 매우 낮음 ${r}개` : ''; })()}`),
@@ -597,7 +599,9 @@ function setupReplays(){
   const R = DATA.replays; if(!R || !R.wins) return;
   $('#replays').hidden = false;
   const all = Object.entries(R.wins).flatMap(([k, v]) => { const [ch, w] = k.split('|').map(Number); return v.map(e => ({ ch, w, id: e[0], t: e[1], kda: Array.isArray(e[2]) ? e[2] : [null, e[2], null, null], fix: e[3], team: (Array.isArray(e[4]) ? e[4] : []).map(m => Array.isArray(m) ? { ch: m[0], w: m[1], kda: [null, m[2], m[3], m[4]], gear: m[5] || [] } : { ch: m, w: 0, kda: [], gear: [] }), same: Number(e[5]) || 1, gear: Array.isArray(e[6]) ? e[6] : [], nick: e.slice(6).find(v => typeof v === 'string') })); }).sort((a, b) => b.id - a.id);
-  RP.all = all; RP.fix = all.reduce((m, x) => Math.max(m, x.fix), 0);
+  RP.all = all; 
+  // the post goes up shortly before the hotfix (13.3a: 17:47 -> 18:30, up to 30 minutes late), so an hour after the post counts as the switch
+  RP.fix = hotfixes(R.patch).filter(n => n.at > 0).map(n => ({ name: n.name, t: n.at / 1000 + 3600 })).at(-1) || null;
   $('#rp-desc').textContent = `${R.patch} 패치에서 IN1000(전체 1000위 안) 랭커가 우승한 경기예요. 이름을 검색하면 그 실험체의 우승판을 무기마다 최근 10판까지 보여줘요.`;
   const names = Object.entries(DATA.characters).sort((a, b) => a[1].localeCompare(b[1], 'ko'));
   $('#rp-list').append(...names.map(([, n]) => el('option', { value: n })));
@@ -639,7 +643,7 @@ function replayCard(id, ...body){
 }
 // what the winner wore at the end: 무기, 옷, 머리, 팔, 다리 (dot color = grade)
 const gearEl = x => { const I = DATA.replays.items || {}; return x.gear.length ? el('div', { class: 'gear' }, x.gear.map(c => el('span', { class: 'g' + ((I[c] || [])[1] || ''), title: { L: '전설', M: '초월', E: '영웅' }[(I[c] || [])[1]] || null }, (I[c] || [`아이템 ${c}`])[0]))) : null; };
-const startedText = x => `${ago(x.t)} (${when(new Date(x.t * 1000).toISOString())} 시작)${x.fix < RP.fix ? ' · 핫픽스 전 (안 열릴 수 있어요)' : ''}`;
+const startedText = x => `${ago(x.t)} (${when(new Date(x.t * 1000).toISOString())} 시작)${RP.fix && RP.fix.t < Date.now() / 1000 && x.t < RP.fix.t ? ` · ${RP.fix.name} 전 (안 열릴 수 있어요)` : ''}`;
 // nobody picked yet: the latest wins of every character, one card per game (ranker teammates share it)
 function renderFeed(rows){
   const games = new Map();
