@@ -69,9 +69,9 @@ td .skin{margin-left:6px}
 #skin-note .skin{margin-right:6px}
 #skin-note ul{list-style:none;margin:6px 0 0;padding:0;display:grid;gap:3px 24px}
 #skin-note ul.many{grid-template-columns:repeat(auto-fill,minmax(270px,1fr))}   /* 4 or more: side by side where there is room */
-#skin-note li{display:grid;grid-template-columns:76px 38px 1fr;align-items:baseline;gap:0 8px;min-width:0}
-#skin-note .plain li{grid-template-columns:76px 1fr}
-#skin-note b{color:var(--ink)}
+#skin-note li{display:grid;grid-template-columns:calc(var(--n,6)*1.1em) 3em 1fr;align-items:baseline;gap:0 8px;min-width:0}
+#skin-note .plain li{grid-template-columns:calc(var(--n,6)*1.1em) 1fr}
+#skin-note b{color:var(--ink);white-space:nowrap}
 #skin-note .use{color:#6b3fc4;font-weight:600;text-align:right;font-variant-numeric:tabular-nums}
 #skin-note .what{font-size:12px}
 #skin-note[hidden]{display:none}
@@ -613,7 +613,7 @@ function renderPicks(){
   fresh.sort((a, b) => (skinUse(b) ?? -1) - (skinUse(a) ?? -1));   // most used first
   if(fresh.length) sn.append(
     el('div', {}, el('span', { class: 'skin' }, '새 스킨'), '이번 패치에 스킨이 새로 나온 실험체예요. 써 보려고 고르는 사람이 많으면 픽률은 높게, RP는 낮게 나올 수 있어요.', used ? ' %는 그 실험체를 고른 판에서 새 스킨을 쓴 비율이에요.' : null),
-    el('ul', { class: `${fresh.length > 3 ? 'many' : ''} ${used ? '' : 'plain'}` }, fresh.map(ch => el('li', {}, el('b', {}, unitName(ch)), used ? el('span', { class: 'use' }, skinUse(ch) === null ? '–' : pct(skinUse(ch), 0)) : null, el('span', { class: 'what' }, skinsOf(ch).map(k => k[1]).join(', '))))),
+    el('ul', { class: `${fresh.length > 3 ? 'many' : ''} ${used ? '' : 'plain'}`, style: `--n:${Math.max(4, ...fresh.map(ch => unitName(ch).length))}` }, fresh.map(ch => el('li', {}, el('b', {}, unitName(ch)), used ? el('span', { class: 'use' }, skinUse(ch) === null ? '–' : pct(skinUse(ch), 0)) : null, el('span', { class: 'what' }, skinsOf(ch).map(k => k[1]).join(', '))))),
   );
   const a = $('#picks-nerf'); a.textContent = '';
   if(nerf.length) a.append(...nerf.map(card)); else a.append(el('p', { class: 'muted small' }, '기준 점수를 넘는 실험체가 없어요.'));
