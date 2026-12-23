@@ -152,6 +152,11 @@ function mergePatch(a, b){
       for(const [w, n] of Object.entries(t.w)) x.w[w] = (x.w[w] || 0) + n;
       for(const [c, v] of Object.entries(t.it)){ const y = x.it[c] || (x.it[c] = [0, 0]); y[0] += v[0]; y[1] += v[1]; }
     }
+    a.items.days = a.items.days || {};
+    for(const [d, by] of Object.entries(b.items.days || {})) for(const [k, t] of Object.entries(by)){
+      const D = a.items.days[d] || (a.items.days[d] = {}), x = D[k] || (D[k] = { n: 0, it: {} });
+      x.n += t.n; for(const [c, n] of Object.entries(t.it)) x.it[c] = (x.it[c] || 0) + n;
+    }
   }
   if(b.wins){ a.wins = a.wins || {}; for(const [k, v] of Object.entries(b.wins)) a.wins[k] = [...(a.wins[k] || []), ...v]; }
   if(b.top){
@@ -334,7 +339,8 @@ async function main(){
         const t = a && a.i18ns && a.i18ns.ko_KR, title = String((t && t.title) || '').replace(/\s+/g, ' ').trim().slice(0, 80), id = Number(a && a.id);
         if(!Number.isSafeInteger(id) || id <= 0 || a.is_hidden || (t && t.is_hidden)) continue;
         const m = /(?<![\d.])(\d{1,2}\.\d{1,2})([a-z]?)\s*(패치\s*노트|핫\s*픽스)(?:\s*Part\.?\s*(\d))?/i.exec(title);
-        if(m) found.push({ id, patch: m[1], name: `${m[1]}${m[2]} ${/핫/.test(m[3]) ? '핫픽스' : '패치노트'}${m[4] ? ` Part ${m[4]}` : ''}` });
+        const at = Date.parse(a.created_at);   // when it was posted: games don't carry a hotfix number, so this tells before from after
+        if(m) found.push({ id, patch: m[1], ...(at > 0 ? { at } : {}), name: `${m[1]}${m[2]} ${/핫/.test(m[3]) ? '핫픽스' : '패치노트'}${m[4] ? ` Part ${m[4]}` : ''}` });
       }
       if(!found.length) throw new Error('목록에서 패치노트를 찾지 못했어요');
       const ids = new Set(found.map(n => n.id));
@@ -414,13 +420,14 @@ async function main(){
   };
   // item pick rates, kept for later (not on the page yet): legendary and mythic items only.
   // tiers: whole patch per tier (and IN1000) · days: per day, for everyone and for diamond and up
+  // both stay as long as the patch itself does (keepPatches), so a patch can still be looked at day by day after it ended
   const highMin = (cfg.tiers.find(t => t.name.startsWith('다이아몬드')) || { min: 5000 }).min;
   function countGear(P, u, w, tier, mmr, isTop, won){
     const gear = gearOf(u); if(!gear.length) return;
     const known = state.meta.items || {};
     if(gear.some(c => !known[c])) state.meta.itemsId = null; // a new item: read the item list again next time
     const codes = gear.filter(c => !known[c] || known[c][1] === 'L' || known[c][1] === 'M');
-    const I = P.items || (P.items = { tiers: {}, days: {} });
+    const I = P.items || (P.items = { tiers: {}, days: {} }); I.days = I.days || {};
     for(const k of isTop ? [tier, 'top'] : [tier]){
       const t = I.tiers[k] || (I.tiers[k] = { n: 0, w: {}, it: {} });
       t.n++; t.w[w] = (t.w[w] || 0) + 1;
@@ -632,7 +639,6 @@ async function main(){
   for(const [k, p] of Object.entries(state.patches)){
     if(k !== newest || !cfg.replaysPerPick) delete p.wins;
     else for(const c of Object.keys(p.wins || {})) p.wins[c] = p.wins[c].slice(0, cfg.replaysPerPick).map(e => cfg.replayNicknames ? e : e.filter(x => typeof x !== 'string').slice(0, 7));
-    if(k !== newest && p.items) delete p.items.days; // the per-day counts are only for the patch being played
   }
 
   // 6. public stats file (no seen ids, no seed names)
