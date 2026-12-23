@@ -176,6 +176,13 @@ th:first-child,td:first-child,th.l,td.l{text-align:left}
 td{font-variant-numeric:tabular-nums}
 tr:hover td{background:#fafbfc}
 tr.flash td{animation:flash 1.6s ease-out}
+#notice{width:min(420px,calc(100vw - 32px));padding:22px;border:0;border-radius:14px;color:var(--ink);box-shadow:0 18px 50px rgba(20,24,32,.28);word-break:keep-all}
+#notice::backdrop{background:rgba(20,24,32,.45)}
+#notice h2{margin:0 0 10px;font-size:18px}
+#notice p{margin:0 0 10px;line-height:1.65}
+#notice form{margin-top:16px}
+#notice button{width:100%;padding:11px;font-weight:600;background:var(--ink);border-color:var(--ink);color:#fff}
+#notice button:hover{opacity:.9}
 @keyframes flash{from{background:var(--accent-soft)}to{background:transparent}}
 tr.thin td{color:var(--muted)}
 .mini{display:inline-block;width:46px;height:6px;border-radius:999px;background:#eef0f3;vertical-align:middle;margin-right:6px;overflow:hidden}
@@ -333,6 +340,12 @@ footer b{color:var(--ink)}
   <p>© Nimble Neuron Corp. ALL RIGHTS RESERVED. Eternal Return is a registered trademark or service mark of Nimble Neuron Corp.</p>
   <p>데이터 출처: <a href="https://developer.eternalreturn.io/" target="_blank" rel="noopener">Eternal Return Open API</a></p>
 </footer>
+<dialog id="notice" aria-labelledby="notice-t">
+  <h2 id="notice-t">안내</h2>
+  <p>이 사이트는 만든 지 얼마 되지 않아 첫 패치 기록을 모으고 있어요. 지금 보시는 예측은 조정 중이라 틀릴 수 있어요.</p>
+  <p>1월 첫 패치 때 예측이 얼마나 맞았는지 확인하고, 틀린 부분을 개선할 예정이에요.</p>
+  <form method="dialog"><button autofocus>닫기</button></form>
+</dialog>
 
 <script>
 'use strict';
@@ -1142,6 +1155,18 @@ function setupFilters(){
   let rz; window.addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(renderChart, 150); });
 }
 
+// first-visit notice: once per browser, and only while the site's first patch is the newest one (gone by itself from 13.5 on)
+const NOTICE_PATCH = '13.4';
+function showNotice(){
+  const d = $('#notice'), key = 'notice-' + NOTICE_PATCH;
+  if(DATA.patches[0].key !== NOTICE_PATCH || !d.showModal) return;
+  try{ if(localStorage.getItem(key)) return; }catch(e){}
+  d.addEventListener('close', () => { try{ localStorage.setItem(key, '1'); }catch(e){} }, { once: true });
+  // a click outside the box closes it too
+  d.addEventListener('click', e => { if(e.target !== d) return; const r = d.getBoundingClientRect(); if(e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) d.close(); });
+  d.showModal();
+}
+
 async function main(){
   const st = $('#status');
   try{
@@ -1171,7 +1196,7 @@ async function main(){
   const head = document.querySelector('header p');
   head.textContent = `${DATA.season && DATA.season.name ? DATA.season.name + ' · ' : ''}마지막 수집 ${when(DATA.checkedAt)} · 표본: ${DATA.sample || '랭크 스쿼드 경기'}`;
   $('#filters').hidden = false; $('#content').hidden = false;
-  setupFilters(); renderWeights(); update(); setupReplays();
+  setupFilters(); renderWeights(); update(); setupReplays(); showNotice();
 }
 main();
 </script>
