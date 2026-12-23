@@ -4,13 +4,21 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="description" content="이터널 리턴 랭크 경기의 픽률과 RP 획득량으로 다음 패치의 너프·버프 가능성을 점쳐봐요.">
-<link rel="icon" href="data:,">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="이터널리턴 너프 예측기">
+<meta property="og:title" content="이터널리턴 너프 예측기">
+<meta property="og:description" content="랭크 경기의 픽률과 RP로 다음 패치의 너프·버프 가능성을 점쳐봐요. 비공식 팬 사이트.">
+<meta property="og:url" content="https://hajehuk-hub.github.io/ERnerfWatcher/">
+<meta property="og:image" content="https://hajehuk-hub.github.io/ERnerfWatcher/og.png">
+<meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%231d2129'/%3E%3Cpath d='M16 7v14m-7-6 7 7 7-7' fill='none' stroke='%23f18a59' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
 <title>이터널리턴 너프 예측기</title>
 <style>
 :root{
   color-scheme: light;
   --bg:#f4f5f7; --card:#fff; --ink:#1d2129; --muted:#6b7280; --line:#e3e6eb;
-  --accent:#d9480f; --accent-soft:#fff1ea;
+  --accent:#c2410c; --accent-soft:#fff1ea;
   --warn:#a35200; --warn-soft:#fff4e0; --err:#c92a2a; --err-soft:#fff0f0;
   /* 판정 색 (validate_palette: 밝은 배경 전 쌍 통과, 대비가 낮은 주황은 글자·표로 보완) */
   --v-likely:#dc3c3d; --v-maybe:#f18a59; --v-hold:#b4b4b4; --v-buffm:#17a89c; --v-buff:#257de0;
@@ -29,7 +37,7 @@ main > *, #content > *{min-width:0}
 .desc{color:var(--muted);margin:0 0 12px;font-size:13px}
 .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 select,input[type=search],input[type=number]{font:inherit;padding:7px 10px;border:1px solid var(--line);border-radius:7px;background:#fff;min-width:0;color:var(--ink)}
-input:focus,select:focus,button:focus-visible{outline:2px solid var(--accent-soft);border-color:var(--accent)}
+input:focus,select:focus,button:focus-visible,.pick:focus-visible,th:focus-visible{outline:2px solid var(--accent-soft);border-color:var(--accent)}
 button{font:inherit;padding:7px 12px;border-radius:7px;border:1px solid var(--line);background:#fff;color:var(--ink);cursor:pointer}
 button:hover{background:#f6f7f8}
 label{cursor:pointer;user-select:none}
@@ -76,8 +84,11 @@ td .skin{margin-left:6px}
 #skin-note .what{font-size:12px}
 #skin-note[hidden]{display:none}
 .pick .stats{display:grid;grid-template-columns:auto auto 1fr;gap:1px 8px;margin-top:6px;font-size:12px;color:var(--muted)}
-.pick .stats .gap{color:#9aa1ad}
+.pick .stats .gap{color:#737a87}
 .pick .stats b{color:var(--ink);font-variant-numeric:tabular-nums;text-align:right}
+.more{margin-top:8px}
+.sub-h .cnt{color:var(--muted);font-weight:500;margin-left:4px}
+#picks-rare summary{font-size:13px;margin:14px 0 8px}
 .pick .meter{margin-top:auto} .pick .stats{margin-bottom:8px}
 .meter{height:6px;border-radius:999px;margin-top:8px;overflow:hidden}
 .meter > i{display:block;height:100%;border-radius:999px}
@@ -124,6 +135,12 @@ td .skin{margin-left:6px}
 #chart text{font:12px system-ui,-apple-system,"Segoe UI","Malgun Gothic",sans-serif;fill:var(--ink2)}
 #chart .dlabel{fill:var(--ink);font-size:12px;paint-order:stroke;stroke:#fff;stroke-width:3px;stroke-linejoin:round}
 #m-search,#t-search{width:140px}
+#table-card .table-wrap{max-height:min(78vh,860px);overflow:auto}
+#table th{z-index:2}
+#table th:nth-child(2),#table td:nth-child(2){position:sticky;left:0;box-shadow:1px 0 0 var(--line)}
+#table td:nth-child(2){z-index:1;background:#fff}
+#table th:nth-child(2){z-index:3}
+#table tr:hover td:nth-child(2){background:#fafbfc}
 #t-desc{margin-top:8px}
 @media (max-width:560px){#table-card .row .row label{order:1}}
 #m-note{margin:6px 0 0}
@@ -163,14 +180,16 @@ tr.flash td{animation:flash 1.6s ease-out}
 tr.thin td{color:var(--muted)}
 .mini{display:inline-block;width:46px;height:6px;border-radius:999px;background:#eef0f3;vertical-align:middle;margin-right:6px;overflow:hidden}
 .mini i{display:block;height:100%;border-radius:999px}
-.maybe{color:#a3a9b4}.up{color:#b42318}.down{color:#1d5fbf}
+.maybe{color:#8b919d}.up{color:#b42318}.down{color:#1d5fbf}
 details summary{cursor:pointer;font-weight:600}
 .method p,.method li{color:#374151;font-size:13px}
 .method code{background:#f3f4f6;padding:1px 5px;border-radius:4px;font-size:12px}
 footer{color:var(--muted);font-size:12px;max-width:760px;margin:0 auto;padding:0 20px 40px;text-align:center;word-break:keep-all}
 footer p{margin:0 0 8px}
 footer b{color:var(--ink)}
+@media (pointer:coarse){select,input[type=search]{font-size:16px}}   /* phones zoom the page in on smaller text boxes */
 @media (max-width:640px){
+  #table-card .table-wrap{max-height:70vh}
   header{padding:16px 18px} main{padding:12px 10px 40px} .card{padding:14px}
   .filters{position:static}
 }
@@ -185,14 +204,14 @@ footer b{color:var(--ink)}
   <div id="status" class="msg warn" style="display:none"></div>
 
   <section class="card filters" id="filters" hidden>
-    <div class="group"><span class="lab">패치</span><select id="f-patch"></select></div>
+    <div class="group"><span class="lab">패치</span><select id="f-patch" aria-label="패치"></select></div>
     <div class="group"><span class="lab">티어</span><select id="f-tierset" aria-label="티어 범위"></select><span id="f-tiers" class="row"></span></div>
     <div class="group"><span class="lab">단위</span>
       <label class="chip"><input type="radio" name="unit" value="char">실험체</label>
       <label class="chip"><input type="radio" name="unit" value="weapon" checked>실험체+무기</label>
     </div>
     <div class="group"><span class="lab">RP 기준</span>
-      <select id="f-metric">
+      <select id="f-metric" aria-label="RP 기준">
         <option value="avg">평균 RP 획득량</option>
         <option value="plus">RP 획득률 (RP를 얻은 판 비율)</option>
       </select>
@@ -208,14 +227,14 @@ footer b{color:var(--ink)}
       <p class="desc" id="picks-desc"></p>
       <p class="desc" id="picks-age"></p>
       <div class="desc" id="skin-note" hidden></div>
-      <div class="sub-h">너프 가능성</div>
+      <div class="sub-h">너프 가능성<span class="cnt" id="cnt-nerf"></span></div>
       <div class="picks" id="picks-nerf"></div>
-      <div class="sub-h">버프 가능성</div>
+      <div class="sub-h">버프 가능성<span class="cnt" id="cnt-buff"></span></div>
       <div class="picks" id="picks-buff"></div>
-      <div class="sub-h">인기 많지만 RP 낮음</div>
+      <div class="sub-h">인기 많지만 RP 낮음<span class="cnt" id="cnt-hot"></span></div>
       <p class="muted small" style="margin:-4px 0 8px">픽률은 높은데 RP는 평균보다 못 버는 실험체예요. 유지하거나 버프가 필요할 수 있어요. 버프 가능성 칸과 겹칠 수 있어요.</p>
       <div class="picks" id="picks-hot"></div>
-      <div class="sub-h">장인 픽 (픽률 낮지만 RP 높음)</div>
+      <div class="sub-h">장인 픽 (픽률 낮지만 RP 높음)<span class="cnt" id="cnt-gem"></span></div>
       <p class="muted small" style="margin:-4px 0 8px">적게 고르는데 RP는 잘 버는 실험체예요. 그 실험체만 파는 장인이 많아서 높게 나온 경우가 많아, 너프 점수에는 높은 RP를 덜 반영해요.</p>
       <div class="picks" id="picks-gem"></div>
       <div id="picks-rare"></div>
@@ -298,7 +317,7 @@ footer b{color:var(--ink)}
           <li>티어는 경기 전 RP → 팀 평균 RP → 참가자 한 명의 현재 RP 순서로, 있는 값으로 나눠요. 그래서 경계 근처는 옆 티어로 들어갈 수 있어요.</li>
           <li><b>IN1000</b>은 경기 전 RP가 그때의 전체 1000위 컷 이상이던 사람만 따로 센 기록이에요. 미스릴 이상 같은 원래 티어에도 똑같이 들어 있어요. 2026년 12월 말부터 모으기 시작해서 그 전 경기는 빠져 있어요.</li>
           <li>'실험체+무기'로 볼 때 알렉스는 한 판에 무기를 바꿔 가며 쓰기 때문에 무기별로 나누지 않고 하나로 합쳐요.</li>
-          <li>표의 <b>픽률 변화·RP 변화</b>는 판수로 계산한 우연의 범위(99%)를 넘을 때만 색이 들어와요. 회색은 실제로는 그대로인데 운으로 그렇게 보일 수 있는 변화예요. 경기가 쌓이면 더 작은 변화도 색이 들어와요.</li>
+          <li>표의 <b>픽률 변화·RP 변화</b>는 판수로 계산한 우연의 범위(99%)를 넘을 때만 색이 들어와요. 픽률은 같은 사람이 같은 실험체를 계속 고르는 만큼 범위를 1.7배로 넓게 잡아요. 회색은 실제로는 그대로인데 운으로 그렇게 보일 수 있는 변화예요. 경기가 쌓이면 더 작은 변화도 색이 들어와요.</li>
           <li><b>새 스킨</b> 표시는 그 패치의 공식 패치노트에 새 스킨이 나온 실험체예요. 스킨을 써 보려고 고르는 사람이 많으면 픽률은 높게, RP는 낮게 나올 수 있어요. 점수에서 따로 빼지는 않으니 며칠 지나 가라앉는지 같이 봐 주세요.</li>
           <li>팀 게임이라 한 실험체의 성적에 팀원 영향이 섞여 있어요.</li>
           <li>핫픽스(예: 13.3a)는 같은 패치로 합쳐서 세요. 핫픽스로 바뀐 실험체는 이전 기록이 섞여 있어요.</li>
@@ -329,12 +348,13 @@ const W_SPEC = [
   { k: 'rp', name: 'RP 비중', min: 0, max: 2, step: 0.1, hint: 'RP를 평균보다 잘 벌수록 점수가 올라가요' },
   { k: 'pick', name: '픽률 비중', min: 0, max: 2, step: 0.1, hint: '평균보다 많이 고를수록 점수가 올라가요' },
   { k: 'trend', name: '추세 비중', min: 0, max: 2, step: 0.1, hint: '직전 패치보다 픽률·RP가 오른 정도' },
-  { k: 'win', name: '1위 비율 비중', min: 0, max: 2, step: 0.1, hint: '기본은 0 (참고용)' },
+  { k: 'win', name: '승률 비중', min: 0, max: 2, step: 0.1, hint: '기본은 0 (참고용)' },
   { k: 'minN', name: '최소 표본 (판)', min: 10, max: 500, step: 10, hint: '이보다 적으면 판정하지 않아요' },
   { k: 'likely', name: '너프 유력 기준 (점)', min: 55, max: 95, step: 1, hint: '버프 유력은 100에서 이 값을 뺀 점수 이하' },
   { k: 'maybe', name: '너프 가능 기준 (점)', min: 50, max: 90, step: 1, hint: '버프 가능은 100에서 이 값을 뺀 점수 이하' },
 ];
-let DATA = null, W = loadWeights(), VIEW = { sort: 'score', dir: -1 }, RESULT = null;
+let DATA = null, W = loadWeights(), VIEW = { sort: 'score', dir: -1, open: new Set() }, RESULT = null;
+const onEnter = e => { if(e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')){ e.preventDefault(); e.currentTarget.click(); } };   // Enter and Space work like a click
 
 function loadWeights(){
   try{ const s = JSON.parse(localStorage.getItem('nerf-weights') || 'null'); if(s && typeof s === 'object') return { ...DEFAULT_W, ...s }; }catch(e){}
@@ -510,7 +530,7 @@ function compute(){
     u.zTrend = t ? clamp((zTP(t) + zTR(t)) / 2, -3, 3) : 0;
     u.hasTrend = !!t;
     if(t){ u.dPickPrev = t.pc.pick - t.b.pick; u.dRPPrev = metric === 'plus' ? t.pc.plusRate - t.b.plusRate : t.pc.avgRP - t.b.avgRP;
-      u.surePick = Math.abs(t.tp) > SURE * Math.sqrt(t.vtp); u.sureRP = Math.abs(u.dRPPrev) > SURE * Math.sqrt(t.vtr); }
+      u.surePick = Math.abs(t.tp) > SURE * PICK_REPEAT * Math.sqrt(t.vtp); u.sureRP = Math.abs(u.dRPPrev) > SURE * Math.sqrt(t.vtr); }
     // pick rate counts toward a nerf only as far as RP agrees: fully from average RP up (popular characters are played by
     // everyone, so holding the average is already strong), less below it, not at all from -1 sigma down (popular but weak),
     // and a rarely picked but strong one is not a buff target. (RP 비중이 0이면 픽률을 그대로 써요)
@@ -561,6 +581,11 @@ function skinEl(ch){
 // a change from the last patch counts as real only when luck alone would make one that big less than 1 time in 100
 // (at 1 in 20, about six of the ~115 rows would light up by luck)
 const SURE = 2.576;
+// people keep playing their own characters, so pick rates really wobble more than independent picks would:
+// 1.3 to 1.9 times as much between different hours of 13.4 (RP doesn't: 0.9 to 1.1 times)
+const PICK_REPEAT = 1.7;
+// at about 1,200 games the ranking still changed a lot (rank correlation 0.5 with half a day later), at 4,600 it was settled (0.96)
+const READY = 1500;
 const FEW = 200;   // fewer games than this: say so on the card
 function statsEl(u){
   const plus = RESULT.metric === 'plus', A = RESULT.aP;
@@ -609,11 +634,11 @@ function renderNotes(){
 function renderPicks(){
   renderNotes();
   const list = RESULT.elig.slice().sort((a, b) => b.score - a.score);
-  const nerf = list.filter(u => u.verdict === 'likely' || u.verdict === 'maybe').slice(0, 8);
-  const buff = list.filter(u => u.verdict === 'buff' || u.verdict === 'buffm').reverse().slice(0, 8);
-  const hot = list.filter(u => u.hot).sort((a, b) => a.zRP - b.zRP).slice(0, 8);
+  const nerf = list.filter(u => u.verdict === 'likely' || u.verdict === 'maybe');
+  const buff = list.filter(u => u.verdict === 'buff' || u.verdict === 'buffm').reverse();
+  const hot = list.filter(u => u.hot).sort((a, b) => a.zRP - b.zRP);
   $('#picks-desc').textContent = `${RESULT.P.key} 패치 기록으로 계산했어요. 점수가 높을수록 다음 패치에서 너프될 가능성이 높다고 봐요. 지금 고른 범위의 평균은 픽률 ${fmt(100 / RESULT.U, 2)}%, ${RESULT.metric === 'plus' ? `RP 획득률 ${pct(RESULT.aP.plusRate)}` : `RP ${signed(RESULT.aP.mu)}`}, 승률(1위 비율) ${pct(RESULT.aP.winRate)}예요. 카드의 연한 숫자는 이 평균과의 차이예요.`;
-  const card = u => el('div', { class: 'pick', title: '표에서 보기', onclick: () => focusRow(u.key) },
+  const card = u => el('div', { class: 'pick', title: '표에서 보기', role: 'button', tabindex: 0, onkeydown: onEnter, onclick: () => focusRow(u.key) },
     el('div', { class: 'top' }, el('div', { class: 'who' }, el('span', { class: 'name' }, u.name), skinEl(u.ch)), el('span', { class: 'score' }, u.score)),
     verdictEl(u.verdict),
     statsEl(u),
@@ -626,22 +651,27 @@ function renderPicks(){
     el('div', {}, el('span', { class: 'skin' }, '새 스킨'), '이번 패치에 스킨이 새로 나온 실험체예요. 써 보려고 고르는 사람이 많으면 픽률은 높게, RP는 낮게 나올 수 있어요.', used ? ' %는 그 실험체를 고른 판에서 새 스킨을 쓴 비율이에요.' : null),
     el('ul', { class: `${fresh.length > 3 ? 'many' : ''} ${used ? '' : 'plain'}`, style: `--n:${Math.max(4, ...fresh.map(ch => unitName(ch).length))}` }, fresh.map(ch => el('li', {}, el('b', {}, unitName(ch)), used ? el('span', { class: 'use' }, skinUse(ch) === null ? '–' : pct(skinUse(ch), 0)) : null, el('span', { class: 'what' }, skinsOf(ch).map(k => k[1]).join(', '))))),
   );
-  const a = $('#picks-nerf'); a.textContent = '';
-  if(nerf.length) a.append(...nerf.map(card)); else a.append(el('p', { class: 'muted small' }, '기준 점수를 넘는 실험체가 없어요.'));
-  const b = $('#picks-buff'); b.textContent = '';
-  if(buff.length) b.append(...buff.map(card)); else b.append(el('p', { class: 'muted small' }, '버프 기준에 드는 실험체가 없어요.'));
-  const h = $('#picks-hot'); h.textContent = '';
-  if(hot.length) h.append(...hot.map(card)); else h.append(el('p', { class: 'muted small' }, '지금은 해당하는 실험체가 없어요.'));
-  const gem = list.filter(u => u.gem).sort((a, b) => b.zRP - a.zRP).slice(0, 8), g = $('#picks-gem'); g.textContent = '';
-  if(gem.length) g.append(...gem.map(card)); else g.append(el('p', { class: 'muted small' }, '지금은 해당하는 실험체가 없어요.'));
+  const gem = list.filter(u => u.gem).sort((a, b) => b.zRP - a.zRP);
+  const fill = (id, items, none) => {
+    const box = $('#picks-' + id), few = matchMedia('(max-width:640px)').matches ? 4 : 8, open = VIEW.open.has(id), next = box.nextElementSibling;
+    if(next && next.classList.contains('more')) next.remove();
+    box.textContent = ''; $('#cnt-' + id).textContent = items.length ? `${items.length}개` : '';
+    if(!items.length){ box.append(el('p', { class: 'muted small' }, none)); return; }
+    box.append(...(open ? items : items.slice(0, few)).map(card));
+    if(items.length > few) box.after(el('button', { type: 'button', class: 'more', onclick: () => { open ? VIEW.open.delete(id) : VIEW.open.add(id); fill(id, items, none); } }, open ? '접기' : `${items.length - few}개 더 보기`));
+  };
+  fill('nerf', nerf, '기준 점수를 넘는 실험체가 없어요.');
+  fill('buff', buff, '버프 기준에 드는 실험체가 없어요.');
+  fill('hot', hot, '지금은 해당하는 실험체가 없어요.');
+  fill('gem', gem, '지금은 해당하는 실험체가 없어요.');
   // rarely picked, whatever the number of games. With too few games the RP is not judged, but the low pick rate is reliable
   const rare = RESULT.all.filter(u => u.low).sort((x, y) => x.pick - y.pick || x.name.localeCompare(y.name, 'ko'));
-  const r = $('#picks-rare'); r.textContent = '';
-  r.append(el('div', { class: 'sub-h' }, `픽률 매우 낮음${rare.length ? ` ${rare.length}${RESULT.unit === 'weapon' ? '개' : '명'}` : ''}`),
-    el('p', { class: 'muted small', style: 'margin:-4px 0 8px' }, `픽률이 평균(${fmt(100 / RESULT.U, 2)}%)의 1/3도 안 되는 ${RESULT.unit === 'weapon' ? '조합이에요' : '실험체예요'}. 판수가 ${W.minN}판보다 적으면 RP로는 판단하지 않아요. 누르면 표에서 찾아줘요.`),
+  const r = $('#picks-rare'), wasOpen = !!r.querySelector('details[open]'); r.textContent = '';
+  r.append(el('details', { open: wasOpen ? '' : null }, el('summary', {}, `픽률 매우 낮음${rare.length ? ` ${rare.length}${RESULT.unit === 'weapon' ? '개' : '명'}` : ''}`),
+    el('p', { class: 'muted small', style: 'margin:0 0 8px' }, `픽률이 평균(${fmt(100 / RESULT.U, 2)}%)의 1/3도 안 되는 ${RESULT.unit === 'weapon' ? '조합이에요' : '실험체예요'}. 판수가 ${W.minN}판보다 적으면 RP로는 판단하지 않아요. 누르면 표에서 찾아줘요.`),
     rare.length ? el('div', { class: 'row' }, rare.map(u => el('button', { type: 'button', class: 'chip', onclick: () => focusRow(u.key) }, u.name,
       el('span', { class: 'muted' }, u.verdict === 'none' ? '기록 없음' : pct(u.pick, 2) + (u.n >= W.minN ? ' · ' + VERDICT[u.verdict] : '')))))
-      : el('p', { class: 'muted small' }, '지금은 해당하는 실험체가 없어요.'));
+      : el('p', { class: 'muted small' }, '지금은 해당하는 실험체가 없어요.')));
 }
 
 // ---------- replays of IN1000 wins (the game id is what the in-game replay menu asks for) ----------
@@ -916,7 +946,7 @@ function showTip(u, cx, cy, width){
   add('픽률', pct(u.pick, 2));
   add('평균 RP (티어 보정)', signed(u.avgRP));
   add('RP 획득률', pct(u.plusRate));
-  add('1위 비율', pct(u.winRate));
+  add('승률', pct(u.winRate));
   add('판수', u.n.toLocaleString('ko-KR'));
   if(u.hasTrend){ add('픽률 변화', signed(u.dPickPrev * 100, 2) + '%p'); add(plus ? 'RP 획득률 변화' : '평균 RP 변화', plus ? signed(u.dRPPrev * 100) + '%p' : signed(u.dRPPrev)); }
   tip.append(
@@ -940,12 +970,12 @@ function showTip(u, cx, cy, width){
 const COLS = [
   { k: 'rank', name: '#', l: true, v: u => u._rank, f: v => v },
   { k: 'name', name: '실험체', l: true, v: u => u.name, cell: u => el('td', { class: 'l' }, u.name, skinEl(u.ch)) },
-  { k: 'score', name: '너프 지수', v: u => u.score, cell: u => isNum(u.score) ? el('td', {}, el('span', { class: 'mini' }, el('i', { style: `width:${u.score}%;background:${vColor(u.verdict)}` })), String(u.score)) : el('td', { class: 'muted' }, '–') },
+  { k: 'score', name: '너프 점수', v: u => u.score, cell: u => isNum(u.score) ? el('td', {}, el('span', { class: 'mini' }, el('i', { style: `width:${u.score}%;background:${vColor(u.verdict)}` })), String(u.score)) : el('td', { class: 'muted' }, '–') },
   { k: 'verdict', name: '판정', l: true, v: u => u.score, cell: u => el('td', { class: 'l' }, verdictEl(u.verdict)) },
   { k: 'pick', name: '픽률', v: u => u.pick, f: v => pct(v, 2) },
   { k: 'avgRP', name: '평균 RP', v: u => u.avgRP, f: v => signed(v) },
   { k: 'plusRate', name: 'RP 획득률', v: u => u.plusRate, f: v => pct(v) },
-  { k: 'winRate', name: '1위', v: u => u.winRate, f: v => pct(v) },
+  { k: 'winRate', name: '승률', v: u => u.winRate, f: v => pct(v) },
   { k: 'top3', name: 'TOP 3', v: u => u.top3, f: v => pct(v) },
   { k: 'avgRank', name: '평균 순위', v: u => u.avgRank, f: v => fmt(v, 2) },
   { k: 'n', name: '판수', v: u => u.n, f: v => v.toLocaleString('ko-KR') },
@@ -978,7 +1008,8 @@ function renderTable(){
     if(typeof x === 'number' && typeof y === 'number' && (Number.isNaN(x) || Number.isNaN(y))) return Number.isNaN(x) - Number.isNaN(y); // 값 없는 칸은 항상 아래로
     return (typeof x === 'string' ? x.localeCompare(y, 'ko') : x - y) * VIEW.dir;
   });
-  const head = el('tr', {}, COLS.map(c => el('th', { class: (c.l ? 'l ' : '') + (c.k === VIEW.sort ? 'sorted' : ''), onclick: () => { if(VIEW.sort === c.k) VIEW.dir *= -1; else { VIEW.sort = c.k; VIEW.dir = c.l && c.k !== 'rank' ? 1 : -1; } renderTable(); } }, c.name + (c.k === VIEW.sort ? (VIEW.dir < 0 ? ' ↓' : ' ↑') : ''))));
+  const by = c => { if(VIEW.sort === c.k) VIEW.dir *= -1; else { VIEW.sort = c.k; VIEW.dir = c.l && c.k !== 'rank' ? 1 : -1; } renderTable(); $('.table-wrap').scrollTop = 0; const th = t.tHead.rows[0].cells[COLS.indexOf(c)]; if(th) th.focus({ preventScroll: true }); };
+  const head = el('tr', {}, COLS.map(c => el('th', { class: (c.l ? 'l ' : '') + (c.k === VIEW.sort ? 'sorted' : ''), scope: 'col', tabindex: 0, 'aria-sort': c.k === VIEW.sort ? (VIEW.dir < 0 ? 'descending' : 'ascending') : null, onkeydown: onEnter, onclick: () => by(c) }, c.name + (c.k === VIEW.sort ? (VIEW.dir < 0 ? ' ↓' : ' ↑') : ''))));
   t.tHead.textContent = ''; t.tHead.append(head);
   const body = t.tBodies[0]; body.textContent = '';
   for(const u of rows){
@@ -1033,15 +1064,20 @@ function update(){
     st.style.display = 'none';
     return;
   }
-  const span = hours < 24 ? `${Math.max(1, Math.round(hours))}시간` : `${Math.floor(hours / 24)}일`;
-  $('#picks-age').textContent = `지금 ${span}치 기록이 쌓였어요. 패치 뒤 최소 하루, 넉넉하게는 일주일치가 쌓인 다음에 보는 걸 추천해요.${onTop ? ` IN1000 컷은 RP ${Number(P.cut).toLocaleString('ko-KR')}예요 (마지막 수집 기준).` : ''}`;
-  if(hours < 24 || P.games < 300){ st.style.display = 'block'; st.textContent = `${P.key} 패치${onTop ? ' ' + TOP_NAME : ''} 기록이 아직 ${span}치(${P.games.toLocaleString('ko-KR')}판)예요. 하루가 지나기 전에는 순위가 크게 바뀔 수 있으니 참고만 해 주세요.`; }
-  else st.style.display = 'none';
+  const span = hours < 24 ? `${Math.max(1, Math.round(hours))}시간` : `${Math.floor(hours / 24)}일`, early = hours < 24 || P.games < 300;
+  const cut = onTop ? `IN1000 컷은 RP ${Number(P.cut).toLocaleString('ko-KR')}예요 (마지막 수집 기준).` : '';
+  $('#picks-age').textContent = [early ? '' : `지금 ${span}치 기록이 쌓였어요.${hours < 168 && RESULT.P === DATA.patches[0] ? ' 일주일치쯤 쌓이면 더 믿을 만해요.' : ''}`, cut].filter(Boolean).join(' ');
+  const say = [], newest = DATA.patches[0], idle = (Date.now() - Date.parse(DATA.checkedAt)) / 3600e3;
+  if(idle > 2) say.push(`마지막 수집이 ${idle < 48 ? Math.floor(idle) + '시간' : Math.floor(idle / 24) + '일'} 전이에요. 게임이 점검 중이거나 수집이 멈췄을 수 있어요.`);
+  if(RESULT.P !== newest && newest.games < READY) say.push(`${newest.key} 패치가 시작돼서 기록을 모으고 있어요 (${newest.games.toLocaleString('ko-KR')}판). ${READY.toLocaleString('ko-KR')}판이 모일 때까지는 ${RESULT.P.key} 결과를 먼저 보여드려요.`);
+  else if(early) say.push(`${P.key} 패치${onTop ? ' ' + TOP_NAME : ''} 기록이 아직 ${span}치(${P.games.toLocaleString('ko-KR')}판)예요. 하루가 지나기 전에는 순위가 크게 바뀔 수 있으니 참고만 해 주세요.`);
+  st.style.display = say.length ? 'block' : 'none'; st.textContent = say.join('\n');
 }
 
 function setupFilters(){
   const ps = $('#f-patch');
   DATA.patches.forEach((p, i) => ps.append(el('option', { value: i }, `${p.key} (${p.games.toLocaleString('ko-KR')}판)`)));
+  if(DATA.patches[0].games < READY && DATA.patches.length > 1) ps.value = '1';   // a patch that has just begun says nothing yet: open on the last one
   const tiersWithData = new Set();
   for(const p of DATA.patches) for(const r of p.rows) tiersWithData.add(r[0]);
   const hasTop = tiersWithData.delete(TOP);   // 다른 티어와 겹치므로 '전체'나 '~ 이상'에는 넣지 않아요
@@ -1099,7 +1135,7 @@ function setupFilters(){
   $('#f-metric').addEventListener('change', update);
   $('#t-search').addEventListener('input', renderTable);
   $('#f-thin').addEventListener('change', renderTable);
-  $('#t-reset').addEventListener('click', () => { VIEW.sort = 'score'; VIEW.dir = -1; $('#t-search').value = ''; $('#f-thin').checked = false; renderTable(); $('.table-wrap').scrollLeft = 0; });
+  $('#t-reset').addEventListener('click', () => { VIEW.sort = 'score'; VIEW.dir = -1; $('#t-search').value = ''; $('#f-thin').checked = false; renderTable(); $('.table-wrap').scrollTo(0, 0); });
   $('#w-reset').addEventListener('click', () => { W = { ...DEFAULT_W }; saveWeights(); syncSliders(); update(); });
   $('#m-search').addEventListener('input', renderChart);
   setupZoom();

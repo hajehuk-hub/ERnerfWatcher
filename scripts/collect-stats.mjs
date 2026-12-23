@@ -259,6 +259,19 @@ function loadConfig(raw){
 }
 
 // ---------- main ----------
+// Before a patch leaves the running totals, keep its counts in state.archive (not on the page):
+// a season change used to delete them, and collecting them again would take weeks.
+function archive(state, keys){
+  const A = state.archive || (state.archive = {});
+  for(const k of keys){
+    const p = state.patches[k]; if(!p || !(p.games >= 300)) continue;
+    const name = A[k] ? `${k}@${p.to || Date.now()}` : k;
+    A[name] = { season: state.meta.seasonId || null, games: p.games, players: p.players, from: p.from, to: p.to, agg: p.agg, top: p.top || null, skins: ((state.meta.skins || {})[k] || {}).list || [] };
+  }
+  const all = Object.keys(A).sort((a, b) => String(A[a].to).localeCompare(String(A[b].to)));
+  for(const k of all.slice(0, Math.max(0, all.length - 12))) delete A[k];   // about 40KB each
+}
+
 async function main(){
   const started = Date.now();
   const now = new Date().toISOString();
@@ -272,7 +285,7 @@ async function main(){
   if(!state || state.version !== VERSION) state = { version: VERSION, meta: {}, patches: {} };
   if(state.tierSig && state.tierSig !== tierSig){
     log('티어 기준이 바뀌어서 지금까지 모은 집계를 비우고 새로 모아요.');
-    state.patches = {};
+    archive(state, Object.keys(state.patches)); state.patches = {};
   }
   state.tierSig = tierSig;
 
@@ -296,7 +309,7 @@ async function main(){
   if(state.meta.seasonId && state.meta.seasonId !== seasonId){
     log(`시즌이 바뀌었어요 (${state.meta.seasonId} → ${seasonId}). 새 시즌 집계를 시작해요.`);
     if(cfg.seasonLabel) log(`  config/collect.json의 seasonLabel이 아직 '${cfg.seasonLabel}'이에요. 새 정규 시즌 번호로 바꿔 주세요.`);
-    state.patches = {};
+    archive(state, Object.keys(state.patches)); state.patches = {};
   }
   state.meta.seasonId = seasonId;
   if(seasonName) state.meta.seasonName = seasonName;
@@ -690,6 +703,7 @@ async function main(){
 
   // drop old patches
   const finalKeep = new Set(Object.keys(state.patches).sort(comparePatch).slice(0, cfg.keepPatches));
+  archive(state, Object.keys(state.patches).filter(k => !finalKeep.has(k)));
   for(const k of Object.keys(state.patches)) if(!finalKeep.has(k)) delete state.patches[k];
   for(const [k, p] of Object.entries(state.patches)) p.seen = encodeIds(new Set([...(seen[k] || [])].filter(x => x >= next || retryNext.includes(x)))); // 지나간 번호는 다시 안 봐서 지워요
 
