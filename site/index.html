@@ -265,7 +265,7 @@ footer b{color:var(--ink)}
 
     <section class="card" style="margin-top:16px">
       <h2>픽률 × RP 지도</h2>
-      <p class="desc">오른쪽 위로 갈수록 많이 고르고 RP도 잘 버는 실험체예요. 점선은 평균이에요. 점을 누르면 아래 표에서 찾아줘요. <b>마우스 휠로 확대</b>하고 끌어서 움직일 수 있어요 (휴대폰은 두 손가락). 확대할수록 이름이 더 많이 보여요.</p>
+      <p class="desc">오른쪽 위로 갈수록 많이 고르고 RP도 잘 버는 실험체예요. 점선은 평균이에요. 점을 누르면 아래 표에서 찾아줘요. <b>마우스 휠로 확대</b>하고 끌어서 움직일 수 있어요 (휴대폰은 두 손가락). 이름은 픽률 1위와 점수가 아주 높거나 낮은 실험체에 먼저 붙고, 확대할수록 더 많이 보여요.</p>
       <div class="row" style="justify-content:space-between">
         <div class="legend" id="legend"></div>
         <div class="row zoom"><input type="search" id="m-search" placeholder="지도에서 찾기" aria-label="지도에서 실험체 찾기" enterkeyhint="search"><button type="button" id="z-in" aria-label="확대">＋</button><button type="button" id="z-out" aria-label="축소">－</button><button type="button" id="z-reset">전체 보기</button></div>
@@ -914,10 +914,10 @@ function renderChart(){
     s.append(hit, dot);
   }
   box.append(s);
-  // direct labels: highest scores + lowest, skip on collision. Zoomed in: every dot in view, the clearest verdicts first
+  // direct labels: the most picked one, the highest scores and the lowest, skip on collision. Zoomed in: every dot in view, the clearest verdicts first
   const boxes = [seeX && r1, seeY && r2].filter(Boolean).map(t => { const b = t.getBBox(); return { x: b.x, y: b.y, w: b.width, h: b.height }; }); // names keep clear of the average labels
   const want = pts.slice().sort((a, b) => b.score - a.score);
-  const pick = found.length ? found.filter(u => shown.includes(u)) : zoomed ? shown.slice().sort((a, b) => Math.abs(b.score - 50) - Math.abs(a.score - 50)) : [...want.slice(0, 6), ...want.slice(-2).filter(u => u.verdict === 'buff' || u.verdict === 'buffm')];
+  const pick = found.length ? found.filter(u => shown.includes(u)) : zoomed ? shown.slice().sort((a, b) => Math.abs(b.score - 50) - Math.abs(a.score - 50)) : [...new Set([pts.reduce((a, b) => b.pick > a.pick ? b : a), ...want.slice(0, 6), ...want.slice(-2).filter(u => u.verdict === 'buff' || u.verdict === 'buffm')])];
   const dotBoxes = (found.length ? pick : shown).map(u => ({ x: X(u.pick * 100) - 5, y: Y(yv(u)) - 5, w: 10, h: 10 }));
   const overlaps = b => [...boxes, ...dotBoxes].some(o => b.x < o.x + o.w && b.x + b.w > o.x && b.y < o.y + o.h && b.y + b.h > o.y);
   for(const u of pick){
