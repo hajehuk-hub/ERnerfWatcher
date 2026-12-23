@@ -65,7 +65,16 @@ label{cursor:pointer;user-select:none}
 .pick .who{display:flex;flex-wrap:wrap;align-items:center;gap:2px 6px;min-width:0}
 .skin{flex:none;display:inline-block;padding:0 6px;border:1px solid #cdbdf0;border-radius:999px;background:#f5f0ff;color:#6b3fc4;font-size:11px;font-weight:600;line-height:17px;white-space:nowrap}
 td .skin{margin-left:6px}
+#skin-note{margin:10px 0 0;padding:10px 12px;border:1px solid #e4daf7;border-radius:9px;background:#fbf9ff}
 #skin-note .skin{margin-right:6px}
+#skin-note ul{list-style:none;margin:6px 0 0;padding:0;display:grid;gap:3px 24px}
+#skin-note ul.many{grid-template-columns:repeat(auto-fill,minmax(270px,1fr))}   /* 4 or more: side by side where there is room */
+#skin-note li{display:grid;grid-template-columns:76px 38px 1fr;align-items:baseline;gap:0 8px;min-width:0}
+#skin-note .plain li{grid-template-columns:76px 1fr}
+#skin-note b{color:var(--ink)}
+#skin-note .use{color:#6b3fc4;font-weight:600;text-align:right;font-variant-numeric:tabular-nums}
+#skin-note .what{font-size:12px}
+#skin-note[hidden]{display:none}
 .pick .stats{display:grid;grid-template-columns:auto auto 1fr;gap:1px 8px;margin-top:6px;font-size:12px;color:var(--muted)}
 .pick .stats .gap{color:#9aa1ad}
 .pick .stats b{color:var(--ink);font-variant-numeric:tabular-nums;text-align:right}
@@ -194,7 +203,7 @@ footer b{color:var(--ink)}
       <div class="notes" id="notes"></div>
       <p class="desc" id="picks-desc"></p>
       <p class="desc" id="picks-age"></p>
-      <p class="desc" id="skin-note" hidden></p>
+      <div class="desc" id="skin-note" hidden></div>
       <div class="sub-h">너프 가능성</div>
       <div class="picks" id="picks-nerf"></div>
       <div class="sub-h">버프 가능성</div>
@@ -599,8 +608,13 @@ function renderPicks(){
     statsEl(u),
     el('div', { class: 'meter', style: 'background:#eef0f3' }, el('i', { style: `width:${u.score}%;background:${vColor(u.verdict)}` })),
   );
-  const sn = $('#skin-note'), fresh = [...new Set((RESULT.P.newSkins || []).map(s => s[0]))]; sn.textContent = ''; sn.hidden = !fresh.length;
-  if(fresh.length) sn.append(el('span', { class: 'skin' }, '새 스킨'), `이번 패치에 스킨이 새로 나온 실험체예요. 스킨을 써 보려고 고르는 사람이 많으면 픽률은 높게, RP는 낮게 나올 수 있어요: ${fresh.map(ch => { const use = skinUse(ch); return unitName(ch) + (use === null ? '' : ` (새 스킨 사용 ${pct(use, 0)})`); }).join(', ')}`);
+  const sn = $('#skin-note'), fresh = [...new Set((RESULT.P.newSkins || []).map(s => s[0]))];
+  const used = fresh.some(ch => skinUse(ch) !== null); sn.textContent = ''; sn.hidden = !fresh.length;
+  fresh.sort((a, b) => (skinUse(b) ?? -1) - (skinUse(a) ?? -1));   // most used first
+  if(fresh.length) sn.append(
+    el('div', {}, el('span', { class: 'skin' }, '새 스킨'), '이번 패치에 스킨이 새로 나온 실험체예요. 써 보려고 고르는 사람이 많으면 픽률은 높게, RP는 낮게 나올 수 있어요.', used ? ' %는 그 실험체를 고른 판에서 새 스킨을 쓴 비율이에요.' : null),
+    el('ul', { class: `${fresh.length > 3 ? 'many' : ''} ${used ? '' : 'plain'}` }, fresh.map(ch => el('li', {}, el('b', {}, unitName(ch)), used ? el('span', { class: 'use' }, skinUse(ch) === null ? '–' : pct(skinUse(ch), 0)) : null, el('span', { class: 'what' }, skinsOf(ch).map(k => k[1]).join(', '))))),
+  );
   const a = $('#picks-nerf'); a.textContent = '';
   if(nerf.length) a.append(...nerf.map(card)); else a.append(el('p', { class: 'muted small' }, '기준 점수를 넘는 실험체가 없어요.'));
   const b = $('#picks-buff'); b.textContent = '';
