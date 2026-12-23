@@ -292,25 +292,29 @@ async function main(){
   }
 
   // 2. Korean character names (the language file itself needs no key; only re-read when its address changes)
+  const readNames = async url => {
+    const res = await fetch(url);
+    if(!res.ok) throw new Error(`언어 파일: HTTP ${res.status}`);
+    const names = {}, itemNames = {};
+    for(const line of (await res.text()).replace(/^\uFEFF/, '').split(/\r?\n/)){
+      const i = line.indexOf('┃'); if(i < 0) continue;
+      const m = /^(Character|Item)\/Name\/(\d+)$/.exec(line.slice(0, i).trim());
+      if(m) (m[1] === 'Item' ? itemNames : names)[m[2]] = line.slice(i + 1).replace(/<[^>]+>/g, '').trim();
+    }
+    if(!Object.keys(names).length) throw new Error('언어 파일에서 캐릭터 이름을 찾지 못했어요');
+    return { names, itemNames };
+  };
+  let namesUrl = null;
   try{
     const l = await api('/v1/l10n/Korean');
     const l10nPath = l && l.data && l.data.l10Path;
     if(typeof l10nPath !== 'string' || !/^https?:\/\//i.test(l10nPath)) throw new Error('언어 파일 주소(l10Path)가 없어요');
-    const l10nId = sha(l10nPath);
+    const l10nId = sha(l10nPath); namesUrl = l10nPath;
     const itemsOld = state.meta.itemsId !== l10nId || !state.meta.items;
     if(state.meta.l10nId !== l10nId || !state.meta.names || itemsOld){
-      const res = await fetch(l10nPath);
-      if(!res.ok) throw new Error(`언어 파일: HTTP ${res.status}`);
-      const text = (await res.text()).replace(/^\uFEFF/, '');
-      const names = {}, itemNames = {};
-      for(const line of text.split(/\r?\n/)){
-        const i = line.indexOf('┃'); if(i < 0) continue;
-        const m = /^(Character|Item)\/Name\/(\d+)$/.exec(line.slice(0, i).trim());
-        if(m) (m[1] === 'Item' ? itemNames : names)[m[2]] = line.slice(i + 1).replace(/<[^>]+>/g, '').trim();
-      }
-      if(!Object.keys(names).length) throw new Error('언어 파일에서 캐릭터 이름을 찾지 못했어요');
+      const { names, itemNames } = await readNames(l10nPath);
       state.meta.names = names; state.meta.l10nId = l10nId;
-      log(`  캐릭터 이름: ${Object.keys(names).length}개 새로 받음`);
+      log('  캐릭터 이름: 새로 받음');
       if(itemsOld){ // weapons and armor: name + grade (L 전설, M 초월, E 영웅, 그 아래는 '')
         const items = {};
         for(const t of ['ItemWeapon', 'ItemArmor']) for(const r of (await api(`/v2/data/${t}`)).data || []){
@@ -348,21 +352,6 @@ async function main(){
       log(`  공식 패치노트: ${found.length}개 확인 (최신 ${state.meta.notes.at(-1).name})`);
     }catch(e){ log(`  공식 패치노트 링크는 이번엔 건너뛰어요 (${e.message})`); }
   }
-
-  // 2b. full roster, so characters nobody picked this patch still show up on the page ("기록 없음")
-  let roster = Array.isArray(state.meta.roster) ? state.meta.roster : null;
-  try{
-    const c = await api('/v2/data/Character');
-    const codes = (Array.isArray(c.data) ? c.data : []).map(r => Number(pick(r, 'code', 'characterNum', 'id'))).filter(n => n > 0);
-    if(codes.length){ roster = [...new Set(codes)].sort((a, b) => a - b); state.meta.roster = roster; }
-    log(`  실험체 목록: ${roster ? roster.length + '명' : '없음'}`);
-  }catch(e){
-    if(e.fatal) throw e;
-    log(`  실험체 목록은 이번엔 건너뛰어요 (${e.message})`);
-  }
-  // 한국어 이름이 있는 실험체만 명단에 넣어요 (새 실험체는 이름이 생기면 자동으로 들어와요)
-  const named = state.meta.names || {};
-  if(roster){ roster = roster.filter(c => named[c]); state.meta.roster = roster; }
 
   const hhmm = t => new Date(t).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false });
   const seen = {};
@@ -660,8 +649,13 @@ async function main(){
     return { key: k, games: p.games, players: p.players, from: p.from, to: p.to, minors: p.minors, sources: p.sources || { all: 0, random: 0, seed: p.games }, tierSource: p.tierSource, rows, top };
   });
   const characters = {};
-  const names = state.meta.names || {};
-  for(const c of [...new Set([...usedChars, ...(roster || []).map(String)])].sort((a, b) => a - b)) characters[c] = names[c] || `캐릭터 ${c}`;
+  // the roster and the saved names hold only characters seen in a recorded game (now or in an earlier season)
+  const roster = [...new Set([...(state.meta.roster || []), ...[...usedChars].map(Number)])].sort((a, b) => a - b);
+  let names = state.meta.names || {};
+  if(namesUrl && roster.some(c => !names[c])) try{ names = (await readNames(namesUrl)).names; }catch(e){ log(`  캐릭터 이름은 다음에 다시 받아요 (${e.message})`); }
+  state.meta.roster = roster;
+  state.meta.names = Object.fromEntries(roster.filter(c => names[c]).map(c => [c, names[c]]));
+  for(const c of roster) characters[c] = names[c] || `캐릭터 ${c}`;
 
   const usedItems = wins => {
     const o = {}, known = state.meta.items || {};
@@ -670,7 +664,7 @@ async function main(){
     return o;
   };
   const prev = await readJson(OUT, null);
-  const content = { season: { id: seasonId, name: seasonShown, apiName: state.meta.seasonName || null }, tiers: tierNames, tierMins: [...cfg.tiers.map(t => t.min), null], roster: roster || null, characters, weapons: WEAPONS, patches, notes: state.meta.notes || [],
+  const content = { season: { id: seasonId, name: seasonShown, apiName: state.meta.seasonName || null }, tiers: tierNames, tierMins: [...cfg.tiers.map(t => t.min), null], roster: roster.length ? roster : null, characters, weapons: WEAPONS, patches, notes: state.meta.notes || [],
     replays: cfg.replaysPerPick && newest ? { patch: newest, fields: ['gameId', 'startSec', 'tk_k_d_a', 'hotfix', 'teammates', 'sameCharacter', 'equipment', 'nickname'], wins: state.patches[newest].wins || {}, items: usedItems(state.patches[newest].wins) } : null };
   const contentHash = sha(JSON.stringify(content));
   const changed = !prev || prev.contentHash !== contentHash;
