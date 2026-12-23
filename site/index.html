@@ -1066,6 +1066,10 @@ async function main(){
     return;
   }
   for(const p of DATA.patches) if(p.top) for(const r of p.top.rows) p.rows.push([TOP, ...r]);
+  // the game's character table can hold characters that aren't out yet: list only those seen in at least one recorded game
+  const played = new Set(DATA.patches.flatMap(p => p.rows.map(r => r[1])));
+  if(Array.isArray(DATA.roster)) DATA.roster = DATA.roster.filter(c => played.has(c));
+  for(const c of Object.keys(DATA.characters)) if(!played.has(Number(c))) delete DATA.characters[c];
   const head = document.querySelector('header p');
   head.textContent = `${DATA.season && DATA.season.name ? DATA.season.name + ' · ' : ''}마지막 수집 ${when(DATA.checkedAt)} · 표본: ${DATA.sample || '랭크 스쿼드 경기'}`;
   $('#filters').hidden = false; $('#content').hidden = false;
