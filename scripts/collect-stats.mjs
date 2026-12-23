@@ -139,6 +139,32 @@ function patchKey(g){
   return `${season !== undefined ? season : (SEASON_LABEL || 's' + pick(g, 'seasonId'))}.${major}`;
 }
 // merge patch b into a (used when a patch key is renamed)
+// New character skins named in an official patch note, e.g. "**다인 시셀라 (희귀)** 스킨이 출시됩니다".
+// A skin is "<words> <character name> (<grade>)"; names = { code: Korean name }. Returns [[character, skin name, grade]].
+const squash = s => String(s).replace(/\s+/g, '');
+function findSkins(html, names){
+  const ent = s => s.replace(/&#x([0-9a-f]+);/gi, (_, h) => String.fromCodePoint(parseInt(h, 16))).replace(/&#(\d+);/g, (_, d) => String.fromCodePoint(Number(d)))
+    .replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&amp;/g, '&');
+  let t = String(html).replace(/<(script|style)\b[^>]*>[\s\S]*?<\/\1>/gi, m => /스킨|\\uc2a4/i.test(m) ? m : ' ');
+  t = t.replace(/\\u([0-9a-f]{4})/gi, (_, h) => String.fromCharCode(parseInt(h, 16))).replace(/\\[nrt]/g, '\n').replace(/\\\//g, '/').replace(/\\"/g, '"');
+  t = ent(t); if(/&lt;|&#/.test(t)) t = ent(t);          // the body can sit in the page as escaped text
+  t = t.replace(/<\/?(?:b|strong)\b[^>]*>|\*\*/gi, '\u0001').replace(/<\/?(?:span|em|i|u|a|font)\b[^>]*>/gi, '').replace(/<[^>]+>/g, '\n').replace(/[\u00a0\u200b]/g, ' ');
+  const chars = Object.entries(names).filter(([c, n]) => Number(c) > 0 && n).map(([c, n]) => [Number(c), squash(n)]).sort((a, b) => b[1].length - a[1].length);
+  const out = new Map();
+  for(const m of t.matchAll(/([^()\[\]<>{}"“”,\n\u0001:]{3,60})[\s\u0001]*[(（]\s*(?:신규\s*)?(신화|전설|영웅|희귀|고급|일반)(?:\s*등급)?\s*[)）]/g)){
+    const name = m[1].replace(/^.*스킨\s+/, '').replace(/^[\s\-–•·*]+/, '').replace(/\s+/g, ' ').trim().slice(-40), flat = squash(name);
+    // the character name has to be the last words, on its own: "하이틴 피스 칼라" yes, "...버니아" for 니아 no
+    const hit = chars.find(([, n]) => {
+      if(!flat.endsWith(n)) return false;
+      let i = name.length, left = n.length; while(left > 0) if(!/\s/.test(name[--i])) left--;
+      return i > 0 && /\s/.test(name[i - 1]);
+    });
+    if(!hit) continue;
+    out.set(`${hit[0]}|${flat}`, [hit[0], name, m[2]]);
+  }
+  return [...out.values()].slice(0, 30);
+}
+
 function mergePatch(a, b){
   for(const f of ['agg', 'tierSource', 'sources']) a[f] = a[f] || {};
   for(const [k, v] of Object.entries(b.agg || {})){ const t = a.agg[k] || (a.agg[k] = [0, 0, 0, 0, 0, 0, 0]); v.forEach((x, i) => t[i] += x); }
@@ -158,6 +184,7 @@ function mergePatch(a, b){
       x.n += t.n; for(const [c, n] of Object.entries(t.it)) x.it[c] = (x.it[c] || 0) + n;
     }
   }
+  for(const [ch, by] of Object.entries(b.skins || {})){ const x = (a.skins = a.skins || {})[ch] || (a.skins[ch] = {}); for(const [c, n] of Object.entries(by)) x[c] = (x[c] || 0) + n; }
   if(b.wins){ a.wins = a.wins || {}; for(const [k, v] of Object.entries(b.wins)) a.wins[k] = [...(a.wins[k] || []), ...v]; }
   if(b.top){
     if(!a.top) a.top = b.top;
@@ -295,14 +322,16 @@ async function main(){
   const readNames = async url => {
     const res = await fetch(url);
     if(!res.ok) throw new Error(`언어 파일: HTTP ${res.status}`);
-    const names = {}, itemNames = {};
+    const names = {}, itemNames = {}, skinNames = {};
     for(const line of (await res.text()).replace(/^\uFEFF/, '').split(/\r?\n/)){
       const i = line.indexOf('┃'); if(i < 0) continue;
       const m = /^(Character|Item)\/Name\/(\d+)$/.exec(line.slice(0, i).trim());
       if(m) (m[1] === 'Item' ? itemNames : names)[m[2]] = line.slice(i + 1).replace(/<[^>]+>/g, '').trim();
+      const k = m ? null : /^[A-Za-z]*Skin[A-Za-z]*\/Name\/(\d+)$/i.exec(line.slice(0, i).trim());
+      if(k) skinNames[k[1]] = line.slice(i + 1).replace(/<[^>]+>/g, '').trim();
     }
     if(!Object.keys(names).length) throw new Error('언어 파일에서 캐릭터 이름을 찾지 못했어요');
-    return { names, itemNames };
+    return { names, itemNames, skinNames };
   };
   let namesUrl = null;
   try{
@@ -351,6 +380,42 @@ async function main(){
       state.meta.notes = [...found, ...(state.meta.notes || []).filter(n => !ids.has(n.id))].sort((a, b) => a.id - b.id).slice(-40);
       log(`  공식 패치노트: ${found.length}개 확인 (최신 ${state.meta.notes.at(-1).name})`);
     }catch(e){ log(`  공식 패치노트 링크는 이번엔 건너뛰어요 (${e.message})`); }
+  }
+
+  // 2b. new skins of each patch, from the text of its official patch note (never from the API's skin list: that can hold skins that aren't on sale).
+  // The newest patch is read again once a day, older ones only once.
+  const skinBook = state.meta.skins || (state.meta.skins = {});
+  for(const k of Object.keys(skinBook)) if(!state.patches[k]) delete skinBook[k];
+  const newestKey = Object.keys(state.patches).sort(comparePatch)[0];
+  const inGame = Object.fromEntries((state.meta.roster || []).filter(c => (state.meta.names || {})[c]).map(c => [c, state.meta.names[c]]));   // characters already seen in a game
+  if(Object.keys(inGame).length) for(const pk of Object.keys(state.patches)){
+    const B = skinBook[pk], notes = (state.meta.notes || []).filter(n => n.patch === pk && n.name.includes('패치노트'));
+    if(!notes.length || (B && B.ok && (pk !== newestKey || Date.now() - B.at < 23 * 3600e3)) || (B && Date.now() - B.at < 3 * 3600e3)) continue;
+    try{
+      const list = [];
+      for(const n of notes){
+        const res = await fetch(`${process.env.ER_NOTE_URL || 'https://playeternalreturn.com/posts/news/'}${n.id}?hl=ko-KR`,
+          { headers: { accept: 'text/html', 'user-agent': 'ERnerfWatcher (fan site, daily)' }, signal: AbortSignal.timeout(15000) });
+        if(!res.ok) throw new Error(`HTTP ${res.status}`);
+        list.push(...findSkins(await res.text(), inGame));
+      }
+      const old = new Map((B && B.list || []).map(s => [`${s[0]}|${s[1]}`, s[3]]));
+      skinBook[pk] = { at: Date.now(), ok: true, list: list.map(s => [...s, old.get(`${s[0]}|${s[1]}`) || 0]) };   // [character, name, grade, skin code (0: not known yet)]
+      log(`  ${pk} 새 스킨: ${list.map(s => `${s[1]} (${s[2]})`).join(', ') || '패치노트에 없음'}`);
+    }catch(e){
+      skinBook[pk] = { ...(B || { list: [] }), at: Date.now() };
+      log(`  ${pk} 새 스킨은 이번엔 건너뛰어요 (${e.message})`);
+    }
+  }
+  // the language file tells which skin code belongs to an announced skin, so its use can be counted
+  if(namesUrl && Object.values(skinBook).some(B => B.list.some(s => !s[3])) && Date.now() - (state.meta.skinCodeAt || 0) > 6 * 3600e3){
+    state.meta.skinCodeAt = Date.now();
+    try{
+      const byName = new Map(Object.entries((await readNames(namesUrl)).skinNames).map(([c, n]) => [squash(n), Number(c)]));
+      let ok = 0, all = 0;
+      for(const B of Object.values(skinBook)) for(const s of B.list){ if(!s[3]) s[3] = byName.get(squash(s[1])) || 0; all++; if(s[3]) ok++; }
+      log(`  새 스킨 코드: ${ok}/${all}개 찾음`);
+    }catch(e){ log(`  새 스킨 코드는 다음에 다시 찾아요 (${e.message})`); }
   }
 
   const hhmm = t => new Date(t).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false });
@@ -462,6 +527,8 @@ async function main(){
       count(P.agg, `${tier}|${ch}|${w}`);
       const isTop = topCut !== null && src === 'before' && mmr >= topCut;
       countGear(P, u, w, tier, mmr, isTop, vals[3]);
+      const skin = Number(u.skinCode);   // how often each skin was used: shows how much of a pick rate comes from a new skin
+      if(skin > 0){ const S = P.skins || (P.skins = {}), x = S[ch] || (S[ch] = {}); x[skin] = (x[skin] || 0) + 1; }
       if(isTop){ // 랭커는 원래 티어에도 세고 IN1000에도 따로 세요
         if(!P.top) P.top = { games: 0, players: 0, from: null, to: null, agg: {} };
         count(P.top.agg, `${ch}|${w}`);
@@ -646,7 +713,12 @@ async function main(){
     // IN1000 rows: same order as rows, but without the tier
     const top = p.top ? { games: p.top.games, players: p.top.players, from: p.top.from, to: p.top.to, cut: p.top.cut,
       rows: Object.entries(p.top.agg).map(([key, a]) => [...key.split('|').map(Number), ...a]).sort((x, y) => x[0] - y[0] || x[1] - y[1]) } : null;
-    return { key: k, games: p.games, players: p.players, from: p.from, to: p.to, minors: p.minors, sources: p.sources || { all: 0, random: 0, seed: p.games }, tierSource: p.tierSource, rows, top };
+    // [character, skin name, grade, games with this skin, games of the character with a known skin]
+    const newSkins = ((skinBook[k] || {}).list || []).map(([ch, name, grade, code]) => {
+      const by = (p.skins || {})[ch] || {}, of = Object.values(by).reduce((s, n) => s + n, 0);
+      return [ch, name, grade, code ? by[code] || 0 : null, of];
+    });
+    return { key: k, newSkins, games: p.games, players: p.players, from: p.from, to: p.to, minors: p.minors, sources: p.sources || { all: 0, random: 0, seed: p.games }, tierSource: p.tierSource, rows, top };
   });
   const characters = {};
   // the roster and the saved names hold only characters seen in a recorded game (now or in an earlier season)

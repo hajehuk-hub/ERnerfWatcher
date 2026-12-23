@@ -37,6 +37,7 @@ label{cursor:pointer;user-select:none}
 .chip:hover{border-color:#c8ccd2}
 .chip.active{background:var(--accent-soft);border-color:var(--accent);color:var(--accent)}
 .chip input{display:none}
+.chip:disabled{opacity:.45;cursor:default;border-color:var(--line)}
 .filters{position:sticky;top:0;z-index:5;padding:12px 16px;display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center}
 .filters .group{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 .filters .group > span.lab{color:var(--muted);font-size:12px}
@@ -61,6 +62,10 @@ label{cursor:pointer;user-select:none}
 .pick .top{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
 .pick .name{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .pick .score{font-size:20px;font-weight:600}
+.pick .who{display:flex;flex-wrap:wrap;align-items:center;gap:2px 6px;min-width:0}
+.skin{flex:none;display:inline-block;padding:0 6px;border:1px solid #cdbdf0;border-radius:999px;background:#f5f0ff;color:#6b3fc4;font-size:11px;font-weight:600;line-height:17px;white-space:nowrap}
+td .skin{margin-left:6px}
+#skin-note .skin{margin-right:6px}
 .pick .stats{display:grid;grid-template-columns:auto auto 1fr;gap:1px 8px;margin-top:6px;font-size:12px;color:var(--muted)}
 .pick .stats .gap{color:#9aa1ad}
 .pick .stats b{color:var(--ink);font-variant-numeric:tabular-nums;text-align:right}
@@ -189,6 +194,7 @@ footer b{color:var(--ink)}
       <div class="notes" id="notes"></div>
       <p class="desc" id="picks-desc"></p>
       <p class="desc" id="picks-age"></p>
+      <p class="desc" id="skin-note" hidden></p>
       <div class="sub-h">너프 가능성</div>
       <div class="picks" id="picks-nerf"></div>
       <div class="sub-h">버프 가능성</div>
@@ -247,9 +253,12 @@ footer b{color:var(--ink)}
     <section class="card" style="margin-top:16px" id="table-card">
       <div class="row" style="justify-content:space-between">
         <h2>전체 표</h2>
-        <label class="small muted"><input type="checkbox" id="f-thin"> 표본이 적은 것도 보기</label>
+        <div class="row">
+          <label class="small muted"><input type="checkbox" id="f-thin"> 표본이 적은 것도 보기</label>
+          <button type="button" class="chip" id="t-reset" title="정렬, 검색, 표본 보기를 처음 상태로 돌려요">↺ 초기화</button>
+        </div>
       </div>
-      <p class="desc">제목을 누르면 정렬돼요. 'Δ'는 직전 패치보다 얼마나 변했는지예요.</p>
+      <p class="desc" id="t-desc"></p>
       <div class="table-wrap"><table id="table"><thead></thead><tbody></tbody></table></div>
     </section>
 
@@ -274,6 +283,7 @@ footer b{color:var(--ink)}
           <li>티어는 경기 전 RP → 팀 평균 RP → 참가자 한 명의 현재 RP 순서로, 있는 값으로 나눠요. 그래서 경계 근처는 옆 티어로 들어갈 수 있어요.</li>
           <li><b>IN1000</b>은 경기 전 RP가 그때의 전체 1000위 컷 이상이던 사람만 따로 센 기록이에요. 미스릴 이상 같은 원래 티어에도 똑같이 들어 있어요. 2026년 12월 말부터 모으기 시작해서 그 전 경기는 빠져 있어요.</li>
           <li>'실험체+무기'로 볼 때 알렉스는 한 판에 무기를 바꿔 가며 쓰기 때문에 무기별로 나누지 않고 하나로 합쳐요.</li>
+          <li><b>새 스킨</b> 표시는 그 패치의 공식 패치노트에 새 스킨이 나온 실험체예요. 스킨을 써 보려고 고르는 사람이 많으면 픽률은 높게, RP는 낮게 나올 수 있어요. 점수에서 따로 빼지는 않으니 며칠 지나 가라앉는지 같이 봐 주세요.</li>
           <li>팀 게임이라 한 실험체의 성적에 팀원 영향이 섞여 있어요.</li>
           <li>핫픽스(예: 13.3a)는 같은 패치로 합쳐서 세요. 핫픽스로 바뀐 실험체는 이전 기록이 섞여 있어요.</li>
           <li>실제 밸런스 조정에는 대회 성적, 낮은 티어 통계, 체감, 신규 실험체 같은 다른 이유도 들어가요. 이 점수는 참고용이에요.</li>
@@ -518,6 +528,18 @@ function compute(){
 // ---------- render ----------
 function vColor(v){ return C[v]; }
 function verdictEl(v){ return el('span', { class: 'verdict', style: `--c:${vColor(v)}` }, VERDICT[v]); }
+// characters that got a new skin in the chosen patch (official patch note): the skin itself can lift their pick rate
+const skinsOf = ch => (Array.isArray(RESULT.P.newSkins) ? RESULT.P.newSkins : []).filter(s => s[0] === ch);
+// how many of the character's games were played with the new skin(s); null until there are enough games to say
+function skinUse(ch){
+  const l = skinsOf(ch), of = l.length ? l[0][4] : 0;
+  return of >= 100 && l.every(s => isNum(s[3])) ? l.reduce((n, s) => n + s[3], 0) / of : null;
+}
+function skinEl(ch){
+  const l = skinsOf(ch); if(!l.length) return null;
+  const use = skinUse(ch);
+  return el('span', { class: 'skin', title: `${RESULT.P.key} 새 스킨: ${l.map(s => s[1]).join(', ')}${use === null ? '' : ` · 이 실험체를 고른 판의 ${pct(use, 0)}가 새 스킨`}` }, '새 스킨');
+}
 // the numbers behind a score, always all of them: value + how far it is from the average of the chosen range
 const FEW = 200;   // fewer games than this: say so on the card
 function statsEl(u){
@@ -572,11 +594,13 @@ function renderPicks(){
   const hot = list.filter(u => u.hot).sort((a, b) => a.zRP - b.zRP).slice(0, 8);
   $('#picks-desc').textContent = `${RESULT.P.key} 패치 기록으로 계산했어요. 점수가 높을수록 다음 패치에서 너프될 가능성이 높다고 봐요. 지금 고른 범위의 평균은 픽률 ${fmt(100 / RESULT.U, 2)}%, ${RESULT.metric === 'plus' ? `RP 획득률 ${pct(RESULT.aP.plusRate)}` : `RP ${signed(RESULT.aP.mu)}`}, 승률(1위 비율) ${pct(RESULT.aP.winRate)}예요. 카드의 연한 숫자는 이 평균과의 차이예요.`;
   const card = u => el('div', { class: 'pick', title: '표에서 보기', onclick: () => focusRow(u.key) },
-    el('div', { class: 'top' }, el('span', { class: 'name' }, u.name), el('span', { class: 'score' }, u.score)),
+    el('div', { class: 'top' }, el('div', { class: 'who' }, el('span', { class: 'name' }, u.name), skinEl(u.ch)), el('span', { class: 'score' }, u.score)),
     verdictEl(u.verdict),
     statsEl(u),
     el('div', { class: 'meter', style: 'background:#eef0f3' }, el('i', { style: `width:${u.score}%;background:${vColor(u.verdict)}` })),
   );
+  const sn = $('#skin-note'), fresh = [...new Set((RESULT.P.newSkins || []).map(s => s[0]))]; sn.textContent = ''; sn.hidden = !fresh.length;
+  if(fresh.length) sn.append(el('span', { class: 'skin' }, '새 스킨'), `이번 패치에 스킨이 새로 나온 실험체예요. 스킨을 써 보려고 고르는 사람이 많으면 픽률은 높게, RP는 낮게 나올 수 있어요: ${fresh.map(ch => { const use = skinUse(ch); return unitName(ch) + (use === null ? '' : ` (새 스킨 사용 ${pct(use, 0)})`); }).join(', ')}`);
   const a = $('#picks-nerf'); a.textContent = '';
   if(nerf.length) a.append(...nerf.map(card)); else a.append(el('p', { class: 'muted small' }, '기준 점수를 넘는 실험체가 없어요.'));
   const b = $('#picks-buff'); b.textContent = '';
@@ -863,9 +887,9 @@ function showTip(u, cx, cy, width){
   add('RP 획득률', pct(u.plusRate));
   add('1위 비율', pct(u.winRate));
   add('판수', u.n.toLocaleString('ko-KR'));
-  if(u.hasTrend){ add('픽률 Δ', signed(u.dPickPrev * 100, 2) + '%p'); add(plus ? 'RP 획득률 Δ' : '평균 RP Δ', plus ? signed(u.dRPPrev * 100) + '%p' : signed(u.dRPPrev)); }
+  if(u.hasTrend){ add('픽률 변화', signed(u.dPickPrev * 100, 2) + '%p'); add(plus ? 'RP 획득률 변화' : '평균 RP 변화', plus ? signed(u.dRPPrev * 100) + '%p' : signed(u.dRPPrev)); }
   tip.append(
-    el('div', { class: 't-name' }, u.name),
+    el('div', { class: 't-name' }, u.name, ' ', skinEl(u.ch)),
     el('div', { class: 't-score' }, `${u.score}점`),
     verdictEl(u.verdict),
     el('div', { class: 'small muted', style: 'margin:4px 0 6px' }, `픽률 ${signed(u.zPick)}σ · RP ${signed(u.zRP)}σ${u.hasTrend ? ` · 추세 ${signed(u.zTrend)}σ` : ''}`),
@@ -884,7 +908,7 @@ function showTip(u, cx, cy, width){
 
 const COLS = [
   { k: 'rank', name: '#', l: true, v: u => u._rank, f: v => v },
-  { k: 'name', name: '실험체', l: true, v: u => u.name, f: v => v },
+  { k: 'name', name: '실험체', l: true, v: u => u.name, cell: u => el('td', { class: 'l' }, u.name, skinEl(u.ch)) },
   { k: 'score', name: '너프 지수', v: u => u.score, cell: u => isNum(u.score) ? el('td', {}, el('span', { class: 'mini' }, el('i', { style: `width:${u.score}%;background:${vColor(u.verdict)}` })), String(u.score)) : el('td', { class: 'muted' }, '–') },
   { k: 'verdict', name: '판정', l: true, v: u => u.score, cell: u => el('td', { class: 'l' }, verdictEl(u.verdict)) },
   { k: 'pick', name: '픽률', v: u => u.pick, f: v => pct(v, 2) },
@@ -894,8 +918,8 @@ const COLS = [
   { k: 'top3', name: 'TOP 3', v: u => u.top3, f: v => pct(v) },
   { k: 'avgRank', name: '평균 순위', v: u => u.avgRank, f: v => fmt(v, 2) },
   { k: 'n', name: '판수', v: u => u.n, f: v => v.toLocaleString('ko-KR') },
-  { k: 'dPick', name: '픽률 Δ', v: u => u.hasTrend ? u.dPickPrev : -Infinity, cell: u => deltaCell(u.hasTrend ? u.dPickPrev * 100 : NaN, 2, '%p') },
-  { k: 'dRP', name: 'RP Δ', v: u => u.hasTrend ? u.dRPPrev : -Infinity, cell: u => deltaCell(u.hasTrend ? (RESULT.metric === 'plus' ? u.dRPPrev * 100 : u.dRPPrev) : NaN, 1, RESULT.metric === 'plus' ? '%p' : '') },
+  { k: 'dPick', name: '픽률 변화', v: u => u.hasTrend ? u.dPickPrev : -Infinity, cell: u => deltaCell(u.hasTrend ? u.dPickPrev * 100 : NaN, 2, '%p') },
+  { k: 'dRP', name: 'RP 변화', v: u => u.hasTrend ? u.dRPPrev : -Infinity, cell: u => deltaCell(u.hasTrend ? (RESULT.metric === 'plus' ? u.dRPPrev * 100 : u.dRPPrev) : NaN, 1, RESULT.metric === 'plus' ? '%p' : '') },
 ];
 function deltaCell(v, d, unit){
   if(!Number.isFinite(v)) return el('td', { class: 'muted' }, '–');
@@ -904,6 +928,9 @@ function deltaCell(v, d, unit){
 
 function renderTable(){
   const t = $('#table'), q = $('#f-search').value.trim().toLowerCase();
+  const desc = $('#t-desc'), than = RESULT.B ? RESULT.B.key : '직전 패치'; desc.textContent = '';
+  desc.append(el('span', { class: 'up' }, '▲'), ` ${than}보다 올랐어요 · `, el('span', { class: 'down' }, '▼'), ` ${than}보다 내렸어요 · – 비교할 기록이 없어요. 제목을 누르면 그 값으로 정렬되고, 옆의 ↓↑는 정렬 방향이에요.`);
+  $('#t-reset').disabled = VIEW.sort === 'score' && VIEW.dir === -1 && !$('#f-search').value && !$('#f-thin').checked;
   const showThin = $('#f-thin').checked;
   const judged = u => u.verdict !== 'thin' && u.verdict !== 'rare' && u.verdict !== 'none';
   const ranked = RESULT.all.filter(judged).sort((a, b) => b.score - a.score);
@@ -918,7 +945,7 @@ function renderTable(){
     if(typeof x === 'number' && typeof y === 'number' && (Number.isNaN(x) || Number.isNaN(y))) return Number.isNaN(x) - Number.isNaN(y); // 값 없는 칸은 항상 아래로
     return (typeof x === 'string' ? x.localeCompare(y, 'ko') : x - y) * VIEW.dir;
   });
-  const head = el('tr', {}, COLS.map(c => el('th', { class: (c.l ? 'l ' : '') + (c.k === VIEW.sort ? 'sorted' : ''), onclick: () => { if(VIEW.sort === c.k) VIEW.dir *= -1; else { VIEW.sort = c.k; VIEW.dir = c.l && c.k !== 'rank' ? 1 : -1; } renderTable(); } }, c.name + (c.k === VIEW.sort ? (VIEW.dir < 0 ? ' ▼' : ' ▲') : ''))));
+  const head = el('tr', {}, COLS.map(c => el('th', { class: (c.l ? 'l ' : '') + (c.k === VIEW.sort ? 'sorted' : ''), onclick: () => { if(VIEW.sort === c.k) VIEW.dir *= -1; else { VIEW.sort = c.k; VIEW.dir = c.l && c.k !== 'rank' ? 1 : -1; } renderTable(); } }, c.name + (c.k === VIEW.sort ? (VIEW.dir < 0 ? ' ↓' : ' ↑') : ''))));
   t.tHead.textContent = ''; t.tHead.append(head);
   const body = t.tBodies[0]; body.textContent = '';
   for(const u of rows){
@@ -1047,6 +1074,7 @@ function setupFilters(){
   $('#f-search').addEventListener('input', () => { renderTable(); clearTimeout(sw); sw = setTimeout(jump, 450); });
   $('#f-search').addEventListener('keydown', e => { if(e.key === 'Enter') setTimeout(jump, 0); });
   $('#f-thin').addEventListener('change', renderTable);
+  $('#t-reset').addEventListener('click', () => { clearTimeout(sw); VIEW.sort = 'score'; VIEW.dir = -1; $('#f-search').value = ''; $('#f-thin').checked = false; renderTable(); $('.table-wrap').scrollLeft = 0; });
   $('#w-reset').addEventListener('click', () => { W = { ...DEFAULT_W }; saveWeights(); syncSliders(); update(); });
   setupZoom();
   let rz; window.addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(renderChart, 150); });
