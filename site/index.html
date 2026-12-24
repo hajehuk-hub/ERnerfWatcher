@@ -26,7 +26,10 @@
 }
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.55 system-ui,-apple-system,"Segoe UI","Malgun Gothic","Apple SD Gothic Neo",sans-serif}
-header{background:#1d2129;color:#fff;padding:20px 28px}
+header{background:#1d2129;color:#fff;padding:20px 28px;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px 20px}
+header .feedback{color:#fff;text-decoration:none;font-size:13px;font-weight:600;border:1px solid #6b7280;border-radius:999px;padding:7px 14px;white-space:nowrap}
+header .feedback:hover{background:#2c313c}
+header .feedback:focus-visible{outline:2px solid #f18a59;outline-offset:2px}
 header h1{margin:0;font-size:20px}
 header .unofficial{font-size:12px;font-weight:500;color:#c5cad3;border:1px solid #4a505c;border-radius:999px;padding:2px 9px;margin-left:6px;vertical-align:middle;white-space:nowrap}
 header p{margin:4px 0 0;color:#c5cad3;font-size:13px}
@@ -204,8 +207,11 @@ footer b{color:var(--ink)}
 </head>
 <body>
 <header>
-  <h1>이터널리턴 너프 예측기 <span class="unofficial">비공식 팬 사이트</span></h1>
-  <p>최근 랭크 경기의 픽률과 RP 획득량으로 다음 패치에서 너프·버프될 실험체를 점쳐봐요.</p>
+  <div>
+    <h1>이터널리턴 너프 예측기 <span class="unofficial">비공식 팬 사이트</span></h1>
+    <p>최근 랭크 경기의 픽률과 RP 획득량으로 다음 패치에서 너프·버프될 실험체를 점쳐봐요.</p>
+  </div>
+  <a class="feedback" href="https://docs.google.com/forms/d/e/1FAIpQLSdyLW1lQmvgyLBgQ7OQ26yG4dkvQmuZJi28Qdj13qpRVO9SyA/viewform" target="_blank" rel="noopener">의견 보내기 ↗</a>
 </header>
 <main>
   <div id="status" class="msg warn" style="display:none"></div>
@@ -338,6 +344,7 @@ footer b{color:var(--ink)}
   </div>
 </main>
 <footer>
+  <p>불편한 점이나 바라는 점은 <a href="https://docs.google.com/forms/d/e/1FAIpQLSdyLW1lQmvgyLBgQ7OQ26yG4dkvQmuZJi28Qdj13qpRVO9SyA/viewform" target="_blank" rel="noopener">의견 보내기</a>로 알려 주세요.</p>
   <p><b>재미로 보는 비공식 팬 사이트예요.</b> 여기 나오는 예측은 통계로 낸 추측일 뿐이라 실제 패치와 다를 수 있어요. 너무 진지하게 받아들이지 말고 가볍게 즐겨 주세요.</p>
   <p>이 사이트는 Nimble Neuron Corp.가 운영하거나 보증하는 사이트가 아니에요. Eternal Return과 게임 데이터의 모든 권리는 Nimble Neuron Corp.에 있어요.</p>
   <p>© Nimble Neuron Corp. ALL RIGHTS RESERVED. Eternal Return is a registered trademark or service mark of Nimble Neuron Corp.</p>
