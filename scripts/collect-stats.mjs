@@ -26,6 +26,7 @@ const SITE = path.join(ROOT, 'site');
 const OUT = path.join(SITE, 'data', 'stats.json');
 const STATE = path.join(ROOT, 'store', 'state.json');
 const CONFIG = path.join(ROOT, 'config', 'collect.json');
+const PAST = path.join(ROOT, 'config', 'past-patches.json');
 const BASE = (process.env.ER_API_BASE || 'https://open-api.bser.io').replace(/\/+$/, '');
 const KEY = (process.env.ER_API_KEY || '').trim();
 const GAP_MS = Number(process.env.ER_API_GAP_MS ?? 1100);
@@ -329,6 +330,19 @@ async function main(){
       state.patches[nk] = state.patches[nk] ? mergePatch(state.patches[nk], P) : P;
       delete state.patches[k];
     }
+  }
+
+  // 1b. counts of past patches from config/past-patches.json: put in once per version of the file, never over the patch being played
+  const past = await readJson(PAST, null), pastId = past && past.patches ? sha(JSON.stringify(past.patches)) : null;
+  if(pastId && state.meta.pastId !== pastId){
+    const newest = Object.keys(state.patches).sort(comparePatch)[0], put = [];
+    for(const [k, p] of Object.entries(past.patches)){
+      if(!newest || k === newest || k.split('.')[0] !== newest.split('.')[0] || comparePatch(newest, k) > 0 || !(p.games > 0)) continue;
+      const old = state.patches[k] || { minors: [0], seen: '' };
+      state.patches[k] = { ...old, games: p.games, players: p.players, from: p.from, to: p.to, sources: p.sources, tierSource: p.tierSource, agg: p.agg, top: p.top || old.top || null };
+      put.push(`${k} ${p.games}판`);
+    }
+    if(newest){ state.meta.pastId = pastId; log(`  지난 패치 집계를 넣었어요: ${put.join(', ') || '넣을 것 없음'}`); }
   }
 
   // 2. Korean character names (the language file itself needs no key; only re-read when its address changes)

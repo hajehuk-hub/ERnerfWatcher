@@ -329,7 +329,6 @@ footer b{color:var(--ink)}
         <p><b>한계</b></p>
         <ul>
           <li>게임 번호를 순서대로 전부 확인해서 <b>랭크 스쿼드 경기를 모두</b> 세요. 아직 안 끝났을 수 있는 최근 30분 안의 경기는 다음 수집에서 세요.</li>
-          <li>2026년 12월 22일까지 모은 기록에는 상위 랭커 경기를 더 많이 모으던 예전 방식이 섞여 있어요. 그때의 패치는 전체 티어로 보면 미스릴 이상 쪽으로 기울어요.</li>
           <li>티어는 경기 전 RP → 팀 평균 RP → 참가자 한 명의 현재 RP 순서로, 있는 값으로 나눠요. 그래서 경계 근처는 옆 티어로 들어갈 수 있어요.</li>
           <li><b>IN1000</b>은 경기 전 RP가 그때의 전체 1000위 컷 이상이던 사람만 따로 센 기록이에요. 미스릴 이상 같은 원래 티어에도 똑같이 들어 있어요. 2026년 12월 말부터 모으기 시작해서 그 전 경기는 빠져 있어요.</li>
           <li>'실험체+무기'로 볼 때 알렉스는 한 판에 무기를 바꿔 가며 쓰기 때문에 무기별로 나누지 않고 하나로 합쳐요.</li>
@@ -633,7 +632,7 @@ function renderTiles(){
   const tile = (label, value, sub) => el('div', { class: 'tile' }, el('div', { class: 'label' }, label), el('div', { class: 'value' }, value), sub ? el('div', { class: 'sub' }, sub) : null);
   const fixes = hotfixes(P.key).map(n => n.name.replace(/\s*핫픽스$/, '')), minors = fixes.length ? ` · 핫픽스 ${fixes.join(', ')}` : '';
   t.append(
-    tile('표본 경기', P.games.toLocaleString('ko-KR') + '판', `${(() => { const o = (P.sources || {}), old = (o.random || 0) + (o.seed || 0); return old ? `전체 수집 ${(o.all || 0).toLocaleString('ko-KR')} · 예전 표본 ${old.toLocaleString('ko-KR')} · ` : ''; })()}${day(P.from)} ~ ${day(P.to)}${minors}`),
+    tile('표본 경기', P.games.toLocaleString('ko-KR') + '판', `${(() => { const o = (P.sources || {}), old = (o.random || 0) + (o.seed || 0); return old ? `${o.all ? `전체 수집 ${o.all.toLocaleString('ko-KR')} · ` : ''}랭커 위주 표본 ${old.toLocaleString('ko-KR')} · ` : ''; })()}${day(P.from)} ~ ${day(P.to)}${minors}`),
     tile('참가 기록 (선택한 티어)', aP.N.toLocaleString('ko-KR') + '개', `판정한 ${RESULT.unit === 'weapon' ? '조합' : '실험체'} ${elig.length}개${(() => { const r = RESULT.all.filter(u => u.low).length; return r ? ` · 픽률 매우 낮음 ${r}개` : ''; })()}`),
     tile('평균 RP 획득량', signed(aP.mu), `RP 획득률 ${pct(aP.plusRate)}`),
     tile('비교 패치 (추세)', B ? B.key : '없음',
@@ -1099,7 +1098,7 @@ function update(){
   }
   const whole = Math.max(1, Math.round(hours));   // one rounded number for both the words and the day check, so it never says "still only 24 hours"
   const span = whole < 24 ? `${whole}시간` : `${Math.floor(whole / 24)}일`, early = whole < 24 || P.games < 300;
-  const cut = onTop ? `IN1000 컷은 RP ${Number(P.cut).toLocaleString('ko-KR')}예요 (마지막 수집 기준).` : '';
+  const cut = onTop && P.cut ? `IN1000 컷은 RP ${Number(P.cut).toLocaleString('ko-KR')}예요 (마지막 수집 기준).` : '';
   $('#picks-age').textContent = [early ? '' : `지금 ${span}치 기록이 쌓였어요.${hours < 168 && RESULT.P === DATA.patches[0] ? ' 일주일치쯤 쌓이면 더 믿을 만해요.' : ''}`, cut].filter(Boolean).join(' ');
   const say = [], newest = DATA.patches[0], idle = (Date.now() - Date.parse(DATA.checkedAt)) / 3600e3;
   if(idle > 2) say.push(`마지막 수집이 ${idle < 48 ? Math.floor(idle) + '시간' : Math.floor(idle / 24) + '일'} 전이에요. 게임이 점검 중이거나 수집이 멈췄을 수 있어요.`);
