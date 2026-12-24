@@ -232,7 +232,7 @@ footer b{color:var(--ink)}
       <h2>이번 패치 예상</h2>
       <div class="notes" id="notes"></div>
       <p class="desc" id="picks-desc"></p>
-      <p class="desc"><b>보정 RP</b>는 티어가 높을수록 한 판에 받는 RP가 적은 차이를 맞춘 값이에요. 그래서 받은 RP를 그대로 평균 내는 다른 통계 사이트와는 숫자가 조금 달라요.</p>
+      <p class="desc mix-note" hidden></p>
       <p class="desc" id="picks-age"></p>
       <div class="desc" id="skin-note" hidden></div>
       <div class="sub-h">너프 가능성<span class="cnt" id="cnt-nerf"></span></div>
@@ -274,6 +274,7 @@ footer b{color:var(--ink)}
     <section class="card" style="margin-top:16px">
       <h2>픽률 × RP 지도</h2>
       <p class="desc">오른쪽 위로 갈수록 많이 고르고 RP도 잘 버는 실험체예요. 점선은 평균이에요. 점을 누르면 아래 표에서 찾아줘요. <b>마우스 휠로 확대</b>하고 끌어서 움직일 수 있어요 (휴대폰은 두 손가락). 이름은 픽률 1위와 점수가 아주 높거나 낮은 실험체에 먼저 붙고, 확대할수록 더 많이 보여요.</p>
+      <p class="desc mix-note" hidden></p>
       <div class="row" style="justify-content:space-between">
         <div class="legend" id="legend"></div>
         <div class="row zoom"><input type="search" id="m-search" placeholder="지도에서 찾기" aria-label="지도에서 실험체 찾기" enterkeyhint="search"><button type="button" id="z-in" aria-label="확대">＋</button><button type="button" id="z-out" aria-label="축소">－</button><button type="button" id="z-reset">전체 보기</button></div>
@@ -310,7 +311,7 @@ footer b{color:var(--ink)}
         <ol>
           <li><b>픽률</b> = 그 실험체가 나온 기록 수 ÷ 전체 참가 기록 수. 평균 픽률(100% ÷ 실험체 수)보다 몇 배인지를 봐요.</li>
           <li><b>RP</b> = 평균 RP 획득량(또는 RP를 얻은 판 비율). <b>같은 티어 평균</b>과의 차이를 봐요. 낮은 티어일수록 판당 RP를 훨씬 많이 얻기 때문에, 그냥 섞으면 낮은 티어에서 인기 있는 실험체가 강해 보여요.</li>
-          <li><b>티어 보정</b> = 화면에 나오는 RP, RP 획득률, 승률은 이렇게 맞춘 값이에요. 각 기록이 자기 티어 평균보다 얼마나 높은지를 구해서 합친 뒤, 전체 평균을 더해요. 예를 들어 13.4에서는 다이아몬드가 한 판 평균 +13, 미스릴 이상이 +4쯤이라, 보정하지 않으면 미스릴에서 많이 쓰는 실험체가 실제보다 약해 보여요. TOP 3와 평균 순위는 보정하지 않아요.</li>
+          <li>그래서 <b>점수</b>는 각 기록이 자기 티어 평균보다 얼마나 높은지로 계산해요. 화면에 보이는 RP, RP 획득률, 승률은 받은 그대로 평균 낸 값이에요. 낮은 티어까지 같이 고르면 보이는 RP와 점수가 어긋나 보일 수 있어요.</li>
           <li><b>픽률은 RP와 같은 방향일 때만 크게 반영해요.</b> 많이 고르는데 RP도 평균 이상이면 높은 픽률을 전부 반영해요. 인기 실험체는 익숙하지 않은 사람도 많이 써서, 평균만 지켜도 강한 편으로 봐요. RP가 평균보다 낮을수록 덜 반영하고, −1σ 이하면 '인기 캐릭터'일 뿐이라 너프 이유로 보지 않아요.</li>
           <li>각 항목이 이번 패치 실험체들 사이에서 몇 단계(σ) 위인지로 바꿔요. 이때 판수가 적어서 우연히 생길 수 있는 차이(표본 오차)만큼은 빼고 평균 쪽으로 당겨요. 그래서 판수가 적은 실험체는 점수가 50점 근처에 머물러요. 한 항목은 ±3σ까지만 반영해요.</li>
           <li><b>추세</b> = 직전 패치보다 픽률과 RP가 오른 정도. 두 패치 모두 기록이 충분한 티어만, 티어 비율을 이번 패치에 맞춰서 비교해요. 비교할 기록이 없는 실험체는 추세를 빼고 나머지 항목으로만 점수를 매겨요.</li>
@@ -448,9 +449,10 @@ function aggregate(patch, tiers, unit, tierWeight){
     const [n, rp, rp2, win, top3, rankSum, plus] = vals.map(v => v * f);
     const key = unit === 'weapon' ? `${ch}|${w}` : String(ch);
     let a = m.get(key);
-    if(!a){ a = { key, ch, w: unit === 'weapon' ? w : undefined, n: 0, rp: 0, rp2: 0, win: 0, top3: 0, rankSum: 0, plus: 0 }; m.set(key, a); }
+    if(!a){ a = { key, ch, w: unit === 'weapon' ? w : undefined, n: 0, rp: 0, rp2: 0, win: 0, top3: 0, rankSum: 0, plus: 0, rp0: 0, win0: 0, plus0: 0 }; m.set(key, a); }
     const t = T.get(tier);
     a.n += n; a.rp += rp - n * t.offRP; a.rp2 += rp2; a.win += win - n * t.offWin; a.top3 += top3; a.rankSum += rankSum; a.plus += plus - n * t.offPlus;
+    a.rp0 += rp; a.win0 += win; a.plus0 += plus;   // as played: what the page shows. The score uses the tier-matched sums above
   }
   const units = [...m.values()];
   return { units, N, rpVar: N ? within / N : 0, mu, winRate, plusRate };
@@ -471,6 +473,7 @@ function measures(agg){
       plusRate, dPlus: plusRate - agg.plusRate, vPlus: Math.max(agg.plusRate * (1 - agg.plusRate), 1e-4) / n,
       winRate, dWin: winRate - agg.winRate, vWin: Math.max(agg.winRate * (1 - agg.winRate), 1e-4) / n,
       top3: u.top3 / n, avgRank: u.rankSum / n,
+      showRP: u.rp0 / n, showPlus: u.plus0 / n, showWin: u.win0 / n,
     });
   }
   return out;
@@ -570,7 +573,7 @@ function compute(){
   if(roster){
     for(const c of roster){
       if(mP.has(String(c))) continue;
-      all.push({ key: String(c), ch: c, w: undefined, n: 0, pick: 0, avgRP: NaN, plusRate: NaN, winRate: NaN, top3: NaN, avgRank: NaN,
+      all.push({ key: String(c), ch: c, w: undefined, n: 0, pick: 0, avgRP: NaN, plusRate: NaN, winRate: NaN, showRP: NaN, showPlus: NaN, showWin: NaN, top3: NaN, avgRank: NaN,
         score: NaN, zPick: NaN, zRP: NaN, zWin: NaN, zTrend: 0, hasTrend: false, pickTerm: NaN, hot: false, gem: false, low: true, verdict: 'none', name: unitName(c) });
     }
   }
@@ -608,8 +611,8 @@ function statsEl(u){
   const row = (k, v, note) => [el('span', {}, k), el('b', {}, v), el('span', { class: 'gap' }, note)];
   return el('div', { class: 'stats' },
     row('픽률', pct(u.pick, 2), gap((u.pick - 1 / RESULT.U) * 100, 2, '%p')),
-    plus ? row('획득률', pct(u.plusRate), gap((u.plusRate - A.plusRate) * 100, 1, '%p')) : row('보정 RP', signed(u.avgRP), gap(u.avgRP - A.mu, 1)),
-    row('승률', pct(u.winRate), gap((u.winRate - A.winRate) * 100, 1, '%p')),
+    plus ? row('획득률', pct(u.showPlus), gap((u.showPlus - A.plusRate) * 100, 1, '%p')) : row('RP', signed(u.showRP), gap(u.showRP - A.mu, 1)),
+    row('승률', pct(u.showWin), gap((u.showWin - A.winRate) * 100, 1, '%p')),
     // every card has the same rows, so cards side by side line up; each note has to make sense on its own
     W.trend > 0 && RESULT.B ? (u.hasTrend ? row('추세', Math.abs(u.zTrend) < 0.4 ? '비슷' : u.zTrend > 0 ? '상승' : '하락', `${RESULT.B.key} 대비`) : row('추세', '–', `${RESULT.B.key} 기록 부족`)) : null,
     row('판수', `${u.n.toLocaleString('ko-KR')}판`, u.n < FEW ? '표본 적음' : ''));
@@ -653,6 +656,14 @@ function renderPicks(){
   const buff = list.filter(u => u.verdict === 'buff' || u.verdict === 'buffm').reverse();
   const hot = list.filter(u => u.hot).sort((a, b) => a.zRP - b.zRP);
   $('#picks-desc').textContent = `${RESULT.P.key} 패치 기록으로 계산했어요. 점수가 높을수록 다음 패치에서 너프될 가능성이 높다고 봐요. 지금 고른 범위의 평균은 픽률 ${fmt(100 / RESULT.U, 2)}%, ${RESULT.metric === 'plus' ? `RP 획득률 ${pct(RESULT.aP.plusRate)}` : `RP ${signed(RESULT.aP.mu)}`}, 승률(1위 비율) ${pct(RESULT.aP.winRate)}예요. 카드의 연한 숫자는 이 평균과의 차이예요.`;
+  // with low tiers in the mix, plain averages mostly show who is popular down there, so say why the score can disagree
+  const by = new Map(); for(const r of RESULT.P.rows) if(RESULT.tiers.has(r[0])){ const t = by.get(r[0]) || [0, 0]; t[0] += r[3]; t[1] += r[4]; by.set(r[0], t); }
+  const tierName = t => t === TOP ? TOP_NAME : DATA.tiers[t];
+  const means = [...by].map(([t, [n, rp]]) => [t, rp / n]).sort((a, b) => a[1] - b[1]), lowT = means[0], highT = means.at(-1), mixed = means.length > 1 && highT[1] - lowT[1] > 12;
+  for(const x of document.querySelectorAll('.mix-note')){
+    x.hidden = !mixed;
+    x.textContent = mixed ? `한 판에 받는 RP가 티어마다 크게 달라요 (${tierName(lowT[0])} 평균 ${signed(lowT[1], 0)}, ${tierName(highT[0])} 평균 ${signed(highT[1], 0)}). 점수는 같은 티어끼리 비교해서 계산하기 때문에, 보이는 RP와 어긋나 보일 수 있어요.` : '';
+  }
   const card = u => el('div', { class: 'pick', title: '표에서 보기', role: 'button', tabindex: 0, onkeydown: onEnter, onclick: () => focusRow(u.key) },
     el('div', { class: 'top' }, el('div', { class: 'who' }, el('span', { class: 'name' }, u.name), skinEl(u.ch)), el('span', { class: 'score' }, u.score)),
     verdictEl(u.verdict),
@@ -870,7 +881,7 @@ function renderChart(){
   for(const v of ['likely', 'maybe', 'hold', 'buffm', 'buff']) lg.append(el('span', {}, el('i', { style: `background:${vColor(v)}` }), VERDICT[v]));
   if(pts.length < 2){ box.append(el('p', { class: 'muted small' }, '최소 표본을 넘는 실험체가 2개 이상 있어야 그릴 수 있어요.')); MAP.full = MAP.view = MAP.geo = null; box.classList.remove('zoomed'); return; }
   const plus = RESULT.metric === 'plus';
-  const yv = u => plus ? u.plusRate * 100 : u.avgRP;
+  const yv = u => plus ? u.showPlus * 100 : u.showRP;
   const width = Math.max(320, box.clientWidth || 800), height = width < 560 ? 340 : 420;
   const m = { l: 52, r: 18, t: 14, b: 44 };
   const xs = pts.map(u => u.pick * 100), ys = pts.map(yv);
@@ -907,7 +918,7 @@ function renderChart(){
   for(const t of xT){ s.append(svg('line', { x1: X(t), x2: X(t), y1: m.t, y2: height - m.b, stroke: 'var(--grid)', 'stroke-width': 1 })); const tx = svg('text', { x: X(t), y: height - m.b + 16, 'text-anchor': 'middle', class: 'num' }); tx.textContent = fmt(t, xD ?? (t % 1 ? 1 : 0)) + '%'; s.append(tx); }
   s.append(svg('line', { x1: m.l, x2: width - m.r, y1: height - m.b, y2: height - m.b, stroke: 'var(--axis)', 'stroke-width': 1 }));
   const xl = svg('text', { x: (m.l + width - m.r) / 2, y: height - 6, 'text-anchor': 'middle' }); xl.textContent = '픽률'; s.append(xl);
-  const yl = svg('text', { x: 14, y: (m.t + height - m.b) / 2, 'text-anchor': 'middle', transform: `rotate(-90 14 ${(m.t + height - m.b) / 2})` }); yl.textContent = plus ? 'RP 획득률 (티어 보정)' : '평균 RP (티어 보정)'; s.append(yl);
+  const yl = svg('text', { x: 14, y: (m.t + height - m.b) / 2, 'text-anchor': 'middle', transform: `rotate(-90 14 ${(m.t + height - m.b) / 2})` }); yl.textContent = plus ? 'RP 획득률' : '평균 RP'; s.append(yl);
   // reference lines (dashed, secondary ink) with name + number
   const seeX = inside(avgPick, V.x0, V.x1), seeY = inside(avgY, V.y0, V.y1);
   if(seeX) s.append(svg('line', { x1: X(avgPick), x2: X(avgPick), y1: m.t, y2: height - m.b, stroke: 'var(--ink2)', 'stroke-width': 1.5, 'stroke-dasharray': '6 4' }));
@@ -959,9 +970,9 @@ function showTip(u, cx, cy, width){
   const kv = el('div', { class: 'kv' });
   const add = (k, v) => kv.append(el('span', {}, k), el('b', {}, v));
   add('픽률', pct(u.pick, 2));
-  add('평균 RP (티어 보정)', signed(u.avgRP));
-  add('RP 획득률 (티어 보정)', pct(u.plusRate));
-  add('승률', pct(u.winRate));
+  add('평균 RP', signed(u.showRP));
+  add('RP 획득률', pct(u.showPlus));
+  add('승률', pct(u.showWin));
   add('판수', u.n.toLocaleString('ko-KR'));
   if(u.hasTrend){ add('픽률 변화', signed(u.dPickPrev * 100, 2) + '%p'); add(plus ? 'RP 획득률 변화' : '평균 RP 변화', plus ? signed(u.dRPPrev * 100) + '%p' : signed(u.dRPPrev)); }
   tip.append(
@@ -982,16 +993,15 @@ function showTip(u, cx, cy, width){
   tip.style.top = y + 'px';
 }
 
-const ADJ = '티어가 높을수록 RP를 적게 받는 차이를 맞춘 값이에요';
 const COLS = [
   { k: 'rank', name: '#', l: true, v: u => u._rank, f: v => v },
   { k: 'name', name: '실험체', l: true, v: u => u.name, cell: u => el('td', { class: 'l' }, u.name, skinEl(u.ch)) },
   { k: 'score', name: '너프 점수', v: u => u.score, cell: u => isNum(u.score) ? el('td', {}, el('span', { class: 'mini' }, el('i', { style: `width:${u.score}%;background:${vColor(u.verdict)}` })), String(u.score)) : el('td', { class: 'muted' }, '–') },
   { k: 'verdict', name: '판정', l: true, v: u => u.score, cell: u => el('td', { class: 'l' }, verdictEl(u.verdict)) },
   { k: 'pick', name: '픽률', v: u => u.pick, f: v => pct(v, 2) },
-  { k: 'avgRP', name: '평균 RP (보정)', tip: ADJ, v: u => u.avgRP, f: v => signed(v) },
-  { k: 'plusRate', name: 'RP 획득률 (보정)', tip: ADJ, v: u => u.plusRate, f: v => pct(v) },
-  { k: 'winRate', name: '승률', v: u => u.winRate, f: v => pct(v) },
+  { k: 'avgRP', name: '평균 RP', v: u => u.showRP, f: v => signed(v) },
+  { k: 'plusRate', name: 'RP 획득률', v: u => u.showPlus, f: v => pct(v) },
+  { k: 'winRate', name: '승률', v: u => u.showWin, f: v => pct(v) },
   { k: 'top3', name: 'TOP 3', v: u => u.top3, f: v => pct(v) },
   { k: 'avgRank', name: '평균 순위', v: u => u.avgRank, f: v => fmt(v, 2) },
   { k: 'n', name: '판수', v: u => u.n, f: v => v.toLocaleString('ko-KR') },
@@ -1025,7 +1035,7 @@ function renderTable(){
     return (typeof x === 'string' ? x.localeCompare(y, 'ko') : x - y) * VIEW.dir;
   });
   const by = c => { if(VIEW.sort === c.k) VIEW.dir *= -1; else { VIEW.sort = c.k; VIEW.dir = c.l && c.k !== 'rank' ? 1 : -1; } renderTable(); $('.table-wrap').scrollTop = 0; const th = t.tHead.rows[0].cells[COLS.indexOf(c)]; if(th) th.focus({ preventScroll: true }); };
-  const head = el('tr', {}, COLS.map(c => el('th', { title: c.tip || null, class: (c.l ? 'l ' : '') + (c.k === VIEW.sort ? 'sorted' : ''), scope: 'col', tabindex: 0, 'aria-sort': c.k === VIEW.sort ? (VIEW.dir < 0 ? 'descending' : 'ascending') : null, onkeydown: onEnter, onclick: () => by(c) }, c.name + (c.k === VIEW.sort ? (VIEW.dir < 0 ? ' ↓' : ' ↑') : ''))));
+  const head = el('tr', {}, COLS.map(c => el('th', { class: (c.l ? 'l ' : '') + (c.k === VIEW.sort ? 'sorted' : ''), scope: 'col', tabindex: 0, 'aria-sort': c.k === VIEW.sort ? (VIEW.dir < 0 ? 'descending' : 'ascending') : null, onkeydown: onEnter, onclick: () => by(c) }, c.name + (c.k === VIEW.sort ? (VIEW.dir < 0 ? ' ↓' : ' ↑') : ''))));
   t.tHead.textContent = ''; t.tHead.append(head);
   const body = t.tBodies[0]; body.textContent = '';
   for(const u of rows){
