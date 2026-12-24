@@ -1097,7 +1097,8 @@ function update(){
     st.style.display = 'none';
     return;
   }
-  const span = hours < 24 ? `${Math.max(1, Math.round(hours))}시간` : `${Math.floor(hours / 24)}일`, early = hours < 24 || P.games < 300;
+  const whole = Math.max(1, Math.round(hours));   // one rounded number for both the words and the day check, so it never says "still only 24 hours"
+  const span = whole < 24 ? `${whole}시간` : `${Math.floor(whole / 24)}일`, early = whole < 24 || P.games < 300;
   const cut = onTop ? `IN1000 컷은 RP ${Number(P.cut).toLocaleString('ko-KR')}예요 (마지막 수집 기준).` : '';
   $('#picks-age').textContent = [early ? '' : `지금 ${span}치 기록이 쌓였어요.${hours < 168 && RESULT.P === DATA.patches[0] ? ' 일주일치쯤 쌓이면 더 믿을 만해요.' : ''}`, cut].filter(Boolean).join(' ');
   const say = [], newest = DATA.patches[0], idle = (Date.now() - Date.parse(DATA.checkedAt)) / 3600e3;
