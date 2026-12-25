@@ -268,10 +268,11 @@ footer b{color:var(--ink)}
         </ul>
       </details>
       <div class="row">
-        <input type="search" id="rp-q" list="rp-list" placeholder="실험체 이름 (예: 현우)" aria-label="리플레이를 볼 실험체" style="width:270px;max-width:100%">
+        <input type="search" id="rp-q" list="rp-list" placeholder="실험체 이름이나 초성 (예: 현우, ㅎㅇ)" aria-label="리플레이를 볼 실험체" style="width:270px;max-width:100%">
         <datalist id="rp-list"></datalist>
         <span class="row" id="rp-weapons"></span>
       </div>
+      <div class="row" id="rp-maybe" aria-live="polite" style="margin-top:6px"></div>
       <div class="sub-h" id="rp-title" style="margin-bottom:2px"></div>
       <p class="small muted" id="rp-rec" style="margin:0 0 8px"></p>
       <div class="replays" id="rp-rows"></div>
@@ -283,7 +284,7 @@ footer b{color:var(--ink)}
       <p class="desc mix-note" hidden></p>
       <div class="row" style="justify-content:space-between">
         <div class="legend" id="legend"></div>
-        <div class="row zoom"><input type="search" id="m-search" placeholder="지도에서 찾기" aria-label="지도에서 실험체 찾기" enterkeyhint="search"><button type="button" id="z-in" aria-label="확대">＋</button><button type="button" id="z-out" aria-label="축소">－</button><button type="button" id="z-reset">전체 보기</button></div>
+        <div class="row zoom"><input type="search" id="m-search" placeholder="지도에서 찾기" title="초성(ㅎㅇ)이나 영어로 친 이름(gusdn)도 찾아요" aria-label="지도에서 실험체 찾기" enterkeyhint="search"><button type="button" id="z-in" aria-label="확대">＋</button><button type="button" id="z-out" aria-label="축소">－</button><button type="button" id="z-reset">전체 보기</button></div>
       </div>
       <p class="small muted" id="m-note" hidden></p>
       <div class="chart-wrap"><div id="chart"></div><div class="tip" id="tip"></div></div>
@@ -302,7 +303,7 @@ footer b{color:var(--ink)}
       <div class="row" style="justify-content:space-between">
         <h2>전체 표</h2>
         <div class="row">
-          <input type="search" id="t-search" placeholder="표에서 찾기" aria-label="표에서 실험체 찾기" enterkeyhint="search">
+          <input type="search" id="t-search" placeholder="표에서 찾기" title="초성(ㅎㅇ)이나 영어로 친 이름(gusdn)도 찾아요" aria-label="표에서 실험체 찾기" enterkeyhint="search">
           <label class="small muted"><input type="checkbox" id="f-thin"> 표본이 적은 것도 보기</label>
           <button type="button" class="chip" id="t-reset" title="정렬, 검색, 표본 보기를 처음 상태로 돌려요">↺ 초기화</button>
         </div>
@@ -718,15 +719,17 @@ function setupReplays(){
   $('#rp-desc').textContent = `${R.patch} 패치에서 IN1000(전체 1000위 안) 랭커가 우승한 경기예요. 이름을 검색하면 그 실험체의 우승판을 무기마다 최근 10판까지 보여줘요.`;
   const names = Object.entries(DATA.characters).sort((a, b) => a[1].localeCompare(b[1], 'ko'));
   $('#rp-list').append(...names.map(([, n]) => el('option', { value: n })));
-  const norm = s => s.replace(/[\s&·]/g, '').toLowerCase();
-  const find = (q, first) => {
-    const n = norm(q); if(!n) return null;
-    const hit = names.filter(([, x]) => norm(x).includes(n)), exact = hit.find(([, x]) => norm(x) === n);
-    return exact || (hit.length === 1 || first ? hit[0] : null) || null;
-  };
+  // best first: the whole name, the name typed in English, every first consonant, then names that start with it
+  const rank = (x, q) => { const k = typed(q), { parts } = spell(x); return plain(x) === plain(q) ? 0 : parts.join('') === k ? 1 : parts.map(p => p[0]).join('') === k ? 2 : follows(parts, 0, k, 0) ? 3 : 4; };
   const go = first => {
-    if(!$('#rp-q').value.trim()){ if(RP.ch !== null) showReplaysOf(null); return; }   // cleared: back to the mixed list
-    const f = find($('#rp-q').value, first); if(f && Number(f[0]) !== RP.ch){ RP.ch = Number(f[0]); RP.w = null; renderReplays(); }
+    const q = $('#rp-q').value.trim(), maybe = $('#rp-maybe'); maybe.textContent = '';
+    if(!q){ if(RP.ch !== null) showReplaysOf(null); return; }   // cleared: back to the mixed list
+    const hit = names.filter(([, x]) => nameHit(x, q)).map(n => ({ n, r: rank(n[1], q) })).sort((a, b) => a.r - b.r);
+    const f = hit.length && (first || hit.length === 1 || hit[0].r < 2) ? hit[0].n : null;
+    if(f){ if(Number(f[0]) !== RP.ch){ RP.ch = Number(f[0]); RP.w = null; renderReplays(); } }
+    else if(!hit.length) maybe.append(el('span', { class: 'small muted' }, '이름이 맞는 실험체가 없어요.'));
+    // the browser's own list only knows names as written, so consonants and English typing get their candidates here
+    else if(!names.some(([, x]) => plain(x).includes(plain(q)))) maybe.append(...hit.slice(0, 12).map(h => el('button', { type: 'button', class: 'chip', onclick: () => showReplaysOf(Number(h.n[0])) }, h.n[1])));
   };
   $('#rp-q').addEventListener('input', () => go(false));
   $('#rp-q').addEventListener('keydown', e => { if(e.key === 'Enter') go(true); });
@@ -747,7 +750,7 @@ function ago(sec){
   return m < 60 ? `${m}분 전` : m < 1440 ? `${Math.floor(m / 60)}시간 전` : `${Math.floor(m / 1440)}일 전`;
 }
 const FEED = 6;   // games in the mixed list
-function showReplaysOf(ch){ RP.ch = ch; RP.w = null; $('#rp-q').value = ch === null ? '' : unitName(ch); renderReplays(); }
+function showReplaysOf(ch){ RP.ch = ch; RP.w = null; $('#rp-q').value = ch === null ? '' : unitName(ch); $('#rp-maybe').textContent = ''; renderReplays(); }
 const kdaEl = (x, from) => ['TK', 'K', 'D', 'A'].map((n, i) => i >= from && isNum(x.kda[i]) ? el('span', {}, n + ' ', el('b', {}, x.kda[i])) : null);
 function replayCard(id, ...body){
   const b = el('button', { type: 'button', 'aria-label': `게임 ID ${id} 복사` }, '복사');
@@ -912,10 +915,10 @@ function renderChart(){
   $('#z-in').disabled = zoomed && (MAP.full.x1 - MAP.full.x0) / (V.x1 - V.x0) >= ZOOM_MAX - 0.01;
   const shown = pts.filter(u => inside(u.pick * 100, V.x0, V.x1) && inside(yv(u), V.y0, V.y1));
   // searching: the found dots stay, the others fade
-  const mq = plain($('#m-search').value), found = mq ? pts.filter(u => plain(u.name).includes(mq)) : [], isHit = u => found.includes(u), note = $('#m-note');
+  const mq = $('#m-search').value.trim(), found = mq ? pts.filter(u => nameHit(u.name, mq)) : [], isHit = u => found.includes(u), note = $('#m-note');
   if(found.length && zoomed && !found.some(u => shown.includes(u))){ MAP.view = null; return renderChart(); }   // it's outside the zoomed part
   note.hidden = !mq || found.length > 0;
-  note.textContent = RESULT.all.some(u => plain(u.name).includes(mq)) ? '찾는 실험체는 판수가 적어서 지도에 없어요. 아래 표에서 찾아보세요.' : '이름이 맞는 실험체가 없어요.';
+  note.textContent = RESULT.all.some(u => nameHit(u.name, mq)) ? '찾는 실험체는 판수가 적어서 지도에 없어요. 아래 표에서 찾아보세요.' : '이름이 맞는 실험체가 없어요.';
   const tickD = step => step >= 1 && Math.abs(step % 1) < 1e-9 ? 0 : step >= 0.1 && Math.abs(step * 10 % 1) < 1e-9 ? 1 : 2;
   const xD = zoomed && xT.length > 1 ? tickD(xT[1] - xT[0]) : null, yD = zoomed && yT.length > 1 ? tickD(yT[1] - yT[0]) : null;
   const s = svg('svg', { viewBox: `0 0 ${width} ${height}`, role: 'img', 'aria-label': '픽률과 RP 산점도. 같은 값이 아래 표에 있어요.' });
@@ -1019,10 +1022,45 @@ function deltaCell(v, d, unit, sure){
   return el('td', { class: !sure ? 'maybe' : v > 0 ? 'up' : 'down', title: sure ? null : '판수에 비해 작은 변화라 우연일 수 있어요' }, (v > 0 ? '▲ ' : v < 0 ? '▼ ' : '') + fmt(Math.abs(v), d) + unit);
 }
 
-// "데비&마를렌 양손검" also finds "데비&마를렌 · 양손검"
-const plain = t => String(t).toLowerCase().replace(/[\s·]/g, '');
+// ---------- name search: the name itself, its first consonants (ㅎㅇ), or Korean typed with the keyboard in English (gusdn) ----------
+// everything is compared as keys of the Korean keyboard, so all three (and half-typed syllables) work the same way
+const KEYS = {
+  first: 'r r s e e f a q q t t d w w c z x v g'.split(' '),                                            // ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ (shift doesn't matter)
+  mid: 'k o i o j p u p h hk ho hl y n nj np nl b m ml l'.split(' '),                                   // ㅏㅐㅑㅒㅓㅔㅕㅖㅗㅘㅙㅚㅛㅜㅝㅞㅟㅠㅡㅢㅣ
+  last: ' r r rt s sw sg e f fr fa fq ft fx fv fg a q qt t t d w c z x v g'.split(' '),                 // none ㄱㄲㄳㄴㄵㄶㄷㄹㄺㄻㄼㄽㄾㄿㅀㅁㅂㅄㅅㅆㅇㅈㅊㅋㅌㅍㅎ
+  jamo: 'r r rt s sw sg e e f fr fa fq ft fx fv fg a q q qt t t d w w c z x v g k o i o j p u p h hk ho hl y n nj np nl b m ml l'.split(' '),   // ㄱ..ㅣ typed on their own
+};
+const keysOf = c => {
+  const n = c.charCodeAt(0), h = n - 0xAC00, j = n - 0x3131;
+  return h >= 0 && h < 11172 ? KEYS.first[Math.floor(h / 588)] + KEYS.mid[Math.floor(h % 588 / 28)] + KEYS.last[h % 28] : j >= 0 && j < KEYS.jamo.length ? KEYS.jamo[j] : c.toLowerCase();
+};
+const plain = t => String(t).normalize('NFC').toLowerCase().replace(/[\s·&]/g, '');   // "데비마를렌 양손검" also finds "데비&마를렌 · 양손검"
+const typed = t => [...plain(t)].map(keysOf).join('');
+const SPELL = new Map();   // name -> its syllables as keys, and where its words start
+function spell(name){
+  if(!SPELL.has(name)){
+    const parts = [], heads = [];
+    for(const w of String(name).split(/[\s·&]+/)){ if(!w) continue; heads.push(parts.length); parts.push(...[...plain(w)].map(keysOf)); }
+    SPELL.set(name, { parts, heads });
+  }
+  return SPELL.get(name);
+}
+// each syllable is typed in full or by its first consonant ("뎁마" = 데 + ㅂ + 마); the last one may be half typed
+function follows(parts, i, q, j){
+  if(j === q.length) return true;
+  if(i === parts.length) return false;
+  const k = parts[i];
+  return k.startsWith(q.slice(j)) || (q.startsWith(k, j) && follows(parts, i + 1, q, j + k.length)) || (q[j] === k[0] && follows(parts, i + 1, q, j + 1));
+}
+function nameHit(name, query){
+  const lit = plain(query); if(!lit) return false;
+  if(plain(name).includes(lit)) return true;
+  const q = typed(query), { parts, heads } = spell(name);
+  // only consonants: they count from the start of a word, or nearly every name would match
+  return (/^[qwertasdfgzxcv]+$/.test(q) ? heads : parts.map((_, i) => i)).some(i => follows(parts, i, q, 0));
+}
 function renderTable(){
-  const t = $('#table'), q = plain($('#t-search').value);
+  const t = $('#table'), q = $('#t-search').value.trim();
   const desc = $('#t-desc'), than = RESULT.B ? RESULT.B.key : '직전 패치'; desc.textContent = '';
   desc.append(el('span', { class: 'up' }, '▲'), ` ${than}보다 올랐어요 · `, el('span', { class: 'down' }, '▼'), ` ${than}보다 내렸어요 · `, el('span', { class: 'maybe' }, '▲▼ 회색'), '은 우연일 수 있는 변화예요 · – 비교할 기록이 없어요', el('br'), '제목을 누르면 그 값으로 정렬되고, 옆의 ↓↑는 정렬 방향이에요.');
   $('#t-reset').disabled = VIEW.sort === 'score' && VIEW.dir === -1 && !$('#t-search').value && !$('#f-thin').checked;
@@ -1032,7 +1070,7 @@ function renderTable(){
   ranked.forEach((u, i) => u._rank = i + 1);
   for(const u of RESULT.all) if(!judged(u)) u._rank = '–';
   let rows = RESULT.all.filter(u => showThin || q || u.verdict !== 'thin');  // a search by name finds small samples too
-  if(q) rows = rows.filter(u => plain(u.name).includes(q));
+  if(q) rows = rows.filter(u => nameHit(u.name, q));
   const col = COLS.find(c => c.k === VIEW.sort) || COLS[2];
   rows.sort((a, b) => {
     if(VIEW.sort === 'rank'){ const x = typeof a._rank === 'number' ? a._rank : 1e9, y = typeof b._rank === 'number' ? b._rank : 1e9; return (x - y) * -VIEW.dir; }
